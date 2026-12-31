@@ -64,3 +64,7 @@ main { min-width: 0; display: grid; grid-template-rows: auto 1fr; }
   aside { border-right: 0; border-bottom: 1px solid var(--line); }
   #stage { height: 85dvh; }
 }
+
+/* A phone held sideways: the island is on the left, and there is no clock. */
+.status-bar.sideways { top: 0; bottom: 0; right: auto; }
+.status-bar.sideways .island { left: 14px; top: 50%; width: 36px; height: 124px; margin: -62px 0 0; }

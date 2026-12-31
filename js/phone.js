@@ -1,6 +1,12 @@
 // The phone an app is shown in. As on an iPhone, the app fills the whole screen and the status bar and
 // home indicator lie on top. The app is told how much room they take: its safe area.
 
+/** Held sideways, the island takes room on the left. iOS keeps the same room free on the right. Sideways apps are mostly
+    games, which hide the home indicator. */
+export function turn({ width, height, top, bottom, ...device }) {
+  return { ...device, width: height, height: width, top: 0, bottom: bottom ? 20 : 0, isHomeHidden: true, side: bottom ? top : 0, isSideways: true };
+}
+
 /** Sizes in points, portrait. `top` and `bottom` are the safe areas. */
 export const DEVICES = [
   { id: "iphone-17", name: "iPhone 17", width: 402, height: 874, top: 62, bottom: 34, corner: 55 },
@@ -30,10 +36,11 @@ export class Phone {
     phone.style.setProperty("--corner", `${device.corner}px`);
 
     const bar = document.createElement("div");
-    bar.className = device.bottom ? "status-bar" : "status-bar small";
-    bar.style.height = `${device.top}px`;
+    bar.className = `status-bar${device.bottom ? "" : " small"}${device.isSideways ? " sideways" : ""}`;
+    if (device.isSideways) bar.style.width = `${device.side}px`;
+    else bar.style.height = `${device.top}px`;
     bar.setAttribute("aria-hidden", "true");
-    bar.innerHTML = `<span class="time">9:41</span>${device.bottom ? '<span class="island"></span>' : ""}`;
+    bar.innerHTML = `${device.isSideways ? "" : '<span class="time">9:41</span>'}${device.bottom ? '<span class="island"></span>' : ""}`;
 
     const frame = document.createElement("iframe");
     frame.title = title;
@@ -41,7 +48,7 @@ export class Phone {
     frame.allow = "autoplay; clipboard-write; fullscreen";
     phone.append(frame, bar);
 
-    if (device.bottom) {
+    if (device.bottom && !device.isHomeHidden) {
       const home = document.createElement("div");
       home.className = "home";
       home.style.height = `${device.bottom}px`;

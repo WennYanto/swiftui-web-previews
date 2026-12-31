@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Starts one app. The service worker serves this page as run/<app>/, beside the app's files.
-     ?top=62&bottom=34 is the room the phone's own bars take; ?scheme=light|dark overrides the system appearance. -->
+     ?top=62&bottom=34&side=0 is the room the phone's own bars take; ?scheme=light|dark overrides the system appearance. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -53,7 +53,7 @@
     const info = await (await fetch("bundle.json")).json();
     document.title = info.name;
     const { init } = await import(new URL("index.js", location.href));
-    await init({ module: fetch(info.wasm) });
+    await init({ module: fetch(info.wasm), keys: info.keys });
   } catch (error) {
     fail(error);
   }

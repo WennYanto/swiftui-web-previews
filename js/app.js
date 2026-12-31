@@ -1,7 +1,7 @@
 // The page: lists apps, takes uploads, and runs the chosen app in a phone.
 import { checkFormat } from "./bundle.js";
 import * as library from "./library.js";
-import { DEVICES, Phone } from "./phone.js";
+import { DEVICES, Phone, turn } from "./phone.js";
 
 const $ = (id) => document.getElementById(id);
 const phone = new Phone($("stage"));
@@ -14,13 +14,15 @@ let latestRequest = 0; // so a slow download can't replace a later choice
 function run(app) {
   checkFormat(app); // it may have been uploaded long ago
   selected = app;
-  const device = DEVICES.find((d) => d.id === $("device").value);
+  const upright = DEVICES.find((d) => d.id === $("device").value);
+  const device = app.orientation === "landscape" ? turn(upright) : upright;
   const url = library.runURL(app.key);
   $("full").href = url;
   $("full").hidden = false;
   url.searchParams.set("scheme", $("scheme").value);
   url.searchParams.set("top", device.top);
   url.searchParams.set("bottom", device.bottom);
+  url.searchParams.set("side", device.side ?? 0);
   $("empty").hidden = true;
   $("restart").disabled = false;
   $("state").textContent = `Starting ${app.name}…`;
@@ -38,7 +40,8 @@ function stop() {
 
 window.addEventListener("message", ({ source, origin, data }) => {
   if (!frame || source !== frame.contentWindow || origin !== location.origin || data?.source !== "swiftweb") return;
-  $("state").textContent = data.type === "ready" ? `${selected.name} is running` : `${selected.name} stopped`;
+  if (data.type === "ready") frame.contentWindow.focus(); // so that keys reach the app
+  $("state").textContent = data.type === "ready" ? `${selected.name} is running${Object.keys(selected.keys ?? {}).length ? ". The arrow keys work too." : ""}` : `${selected.name} stopped`;
 });
 
 // MARK: - Choosing an app

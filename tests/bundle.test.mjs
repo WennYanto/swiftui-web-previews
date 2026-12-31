@@ -8,7 +8,7 @@ import test from "node:test";
 import { contentType, openBundle } from "../site/js/bundle.js";
 import { isSafePath, readZip } from "../site/js/zip.js";
 
-const INFO = { format: 1, id: "demo", name: "Demo", version: "abc", wasm: "Demo.wasm", wasmBytes: 5 };
+const INFO = { format: 2, id: "demo", name: "Demo", version: "abc", wasm: "Demo.wasm", wasmBytes: 5 };
 const GOOD = { "bundle.json": JSON.stringify(INFO), "index.js": "export {}", "Demo.wasm": "x".repeat(5000) };
 
 /** Makes a zip with Python's writer, the one preview.py uses. */
@@ -49,7 +49,7 @@ test("refuses files that aren't bundles", async () => {
 
 test("refuses bad details", async () => {
   const withInfo = (change) => zip({ ...GOOD, "bundle.json": JSON.stringify({ ...INFO, ...change }) });
-  await assert.rejects(openBundle(withInfo({ format: 2 })), /different version/);
+  await assert.rejects(openBundle(withInfo({ format: 1 })), /different version/);
   await assert.rejects(openBundle(withInfo({ id: "../other" })), /id is missing or invalid/);
 });
 

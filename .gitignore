@@ -1,4 +1,4 @@
-.vendor/
+.build/
 .work/
 dist/
 node_modules/

@@ -1,15 +1,22 @@
 {
   "apps": [
     {
-      "id": "calculator-ui",
-      "name": "Calculator UI",
-      "module": "Calculator_UI",
-      "source": "../Calculator_UI/Calculator_UI",
-      "credit": "Shubham Kr. Singh (MIT)",
-      "link": "https://github.com/Shubham0812/Calculator_UI",
-      "compat": [
-        "NSExpression"
-      ]
+      "id": "icecubes-themes",
+      "name": "Ice Cubes Themes",
+      "module": "IceCubesThemes",
+      "source": "../IceCubesApp/Packages/DesignSystem/Sources/DesignSystem",
+      "files": [
+        "Theme.swift",
+        "ColorSet.swift",
+        "Resources/Colors.swift",
+        "Views/ThemePreviewView.swift"
+      ],
+      "entry": "apps/icecubes-themes",
+      "strings": "../IceCubesApp/IceCubesApp/Resources/Localization/Localizable.xcstrings",
+      "swift": "6",
+      "isolation": "MainActor",
+      "credit": "Thomas Ricouard (AGPL-3.0)",
+      "link": "https://github.com/Dimillian/IceCubesApp"
     }
   ]
 }

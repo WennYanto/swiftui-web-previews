@@ -3,10 +3,12 @@
 Runs SwiftUI iOS apps in the browser. Apps are compiled on a Mac, and a static page loads and runs them.
 
 ```
- iOS project ──▶ preview.py ──▶ calculator-ui.swiftweb ──▶ the page ──▶ app in a phone frame
- (Swift source)  Swift compiler  WebAssembly + images       unpacks it in the browser
-                 + SwiftUIWeb
+ iOS project ──▶ preview.py ──▶ icecubes-themes.swiftweb ──▶ the page ──▶ app in a phone frame
+ (Swift source)  Swift compiler   WebAssembly + web/*.js      unpacks it in the browser
+                 + engine/
 ```
+
+SwiftUI itself comes from `engine/`, written for this project. The only thing a build needs is the official Swift toolchain.
 
 The page can't run an `.ipa` or `.app`: those hold code for Apple's processors and frameworks. It needs the
 `.swiftweb` file that `preview.py` builds from source.
@@ -14,9 +16,9 @@ The page can't run an `.ipa` or `.app`: those hold code for Apple's processors a
 ## Use
 
 ```sh
-./setup.sh                          # once: Swift toolchain, WebAssembly SDK, SwiftUIWeb
-./preview.py build calculator-ui    # writes dist/calculator-ui.swiftweb
-./preview.py serve                  # http://localhost:8080, then upload the file
+./setup.sh                           # once: Swift toolchain and its WebAssembly SDK
+./preview.py build icecubes-themes   # writes dist/icecubes-themes.swiftweb
+./preview.py serve                   # http://localhost:8080, then upload the file
 ```
 
 An uploaded app stays in that browser. To offer an app to every visitor, `./preview.py publish <id>` puts it in the
@@ -34,27 +36,43 @@ git push origin main && git subtree push --prefix site origin gh-pages
 
 | Path | What it does |
 |---|---|
-| `preview.py` | The commands |
+| `engine/` | Our SwiftUI for the browser (below) |
+| `apps/<id>/` | The `@main` file for an app of which we show one screen |
+| `preview.py`, `previews.json` | The commands, and the apps they know |
 | `tools/stage.py` | Copies an app's source into a Swift package; never changes the original |
-| `tools/bundle.py` | Packs the build into a `.swiftweb` file |
-| `compat/` | Our stand-ins for small Apple APIs that SwiftUIWeb lacks, tested against Apple's |
+| `tools/swift_build.py`, `tools/bundle.py` | Compile the package, and pack it into a `.swiftweb` file |
 | `site/` | The page, served as it is; no build step |
 | `site/js/library.js`, `site/sw.js` | Store unpacked apps in the browser, and serve them to the app's frame |
 | `site/runner.html` | Starts one app |
-| `swiftuiweb.pin` | The SwiftUIWeb commit used |
 
-## How close to iOS is it?
+## The engine
 
-Apple's SwiftUI doesn't run in browsers. [SwiftUIWeb](https://github.com/iamcgn/swiftui-web) is an independent
-implementation of its API, checked by its authors against an iPhone simulator. Known differences:
+An app's code is compiled unchanged against a module called `SwiftUI`, which is ours. For each update:
 
-- SF Symbols are drawn with similar Lucide icons, and the San Francisco font appears only on devices that have it.
-- The phone frame draws the status bar and home indicator, so an app can't draw behind them.
-- Not every API or framework exists. A build names the imports it can't satisfy.
+1. `Core/View.swift` asks views for their `body` until only primitive views are left, and turns those into nodes.
+   `Core/State.swift` keeps `@State` and the like, by each view's place in the tree.
+2. `Core/Node.swift` lays the nodes out as SwiftUI does: the parent proposes a size, the child chooses one.
+3. `Core/Canvas.swift` sends the page a flat list of boxes. `web/index.js` changes only the elements that differ.
+
+`Core/Runtime.swift` drives this and calls `onAppear` and `onChange`. The browser itself measures and draws text, scrolls,
+and applies shadows and corners. The functions that cross between Swift and the page are in `Sources/CHost/include/CHost.h`.
+
+**Supported so far:** `Text`, `Image(systemName:)`, `Button`, shapes, `Color`, stacks, `Spacer`, `ForEach`, `Group`,
+`ScrollView`, `NavigationStack` with an inline title; the common size, layer, style and event modifiers; `@State`, `@Binding`,
+`@Observable`, `@Environment` and `@AppStorage`. Anything else is a compile error that names what is missing.
+
+**Not yet:** text fields, toggles, lists, sheets, pushing pages, animation, gestures other than taps, images and fonts
+from the app, `Foundation` (only `FoundationEssentials`), Combine (the module is empty), networking.
+
+**Differences from iOS:** symbols are our own drawings, because Apple's may not be used on other platforms, and there are only
+a few. San Francisco appears only on Apple devices.
 
 ## Tests
 
 ```sh
-python3 -m unittest discover tests
-node --test "tests/*.test.mjs"
+python3 -m unittest discover tests    # the tools, and the layouts (needs a Mac with Xcode, and Node)
+node --test "tests/*.test.mjs"        # opening uploads
 ```
+
+`tests/test_layout.py` builds the views in `tests/layout/shared` twice, with Apple's SwiftUI and with ours, and compares the
+frame of every view. Add a case there for each layout rule the engine gains.

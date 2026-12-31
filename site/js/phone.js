@@ -1,5 +1,5 @@
-// The phone an app is shown in. The app fills the space between the status bar and the home
-// indicator, which the phone draws itself: SwiftUIWeb has no safe areas of its own.
+// The phone an app is shown in. As on an iPhone, the app fills the whole screen and the status bar and
+// home indicator lie on top. The app is told how much room they take: its safe area.
 
 /** Sizes in points, portrait. `top` and `bottom` are the safe areas. */
 export const DEVICES = [
@@ -39,7 +39,7 @@ export class Phone {
     frame.title = title;
     frame.src = url;
     frame.allow = "autoplay; clipboard-write; fullscreen";
-    phone.append(bar, frame);
+    phone.append(frame, bar);
 
     if (device.bottom) {
       const home = document.createElement("div");

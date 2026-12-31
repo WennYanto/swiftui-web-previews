@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Starts one app. The service worker serves this page as run/<app>/, beside the app's files.
-     ?platform=ios picks the iPhone look; ?scheme=light|dark overrides the system appearance. -->
+     ?top=62&bottom=34 is the room the phone's own bars take; ?scheme=light|dark overrides the system appearance. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -19,7 +19,7 @@
 <div id="app"></div>
 <div id="status" role="status">Loading…</div>
 <script>
-  // SwiftUIWeb asks matchMedia for the appearance, so an override has to answer there.
+  // The engine asks matchMedia for the appearance, so an override has to answer there.
   const scheme = new URLSearchParams(location.search).get("scheme");
   if (scheme === "light" || scheme === "dark") {
     document.documentElement.style.colorScheme = scheme;
@@ -32,7 +32,6 @@
     };
   }
 </script>
-<script src="assets/manifest.js"></script>
 <script type="module">
   const status = document.getElementById("status");
   const tell = (type, detail) => { if (parent !== window) parent.postMessage({ source: "swiftweb", type, detail }, location.origin); };
@@ -49,7 +48,7 @@
 
   window.addEventListener("error", (event) => check(event.error ?? event.message));
   window.addEventListener("unhandledrejection", (event) => check(event.reason));
-  document.addEventListener("swiftuiwebready", ready, { once: true });
+  document.addEventListener("appready", ready, { once: true });
   try {
     const info = await (await fetch("bundle.json")).json();
     document.title = info.name;

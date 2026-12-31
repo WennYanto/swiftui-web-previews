@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
-# Installs everything a build needs: SwiftUIWeb at the pinned commit, then the Swift toolchain
-# and WebAssembly SDK that commit asks for. Safe to run again.
+# Installs what a build needs: the official Swift toolchain and its WebAssembly SDK. Safe to run again.
 set -euo pipefail
 cd "$(dirname "$0")"
-PIN="$(cat swiftuiweb.pin)"
-VENDOR=.vendor/swiftui-web
+VERSION="$(cat .swift-version)"
+SDK="swift-$VERSION-RELEASE_wasm"
+CHECKSUM=01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734 # for 6.4.4, from swift.org; change it with .swift-version
 
-if [[ ! -d $VENDOR/.git ]]; then
-  mkdir -p "$VENDOR"
-  git -C "$VENDOR" init -q
-  git -C "$VENDOR" remote add origin https://github.com/iamcgn/swiftui-web.git
-fi
-if [[ "$(git -C "$VENDOR" rev-parse HEAD 2>/dev/null)" != "$PIN" ]]; then
-  git -C "$VENDOR" fetch -q --depth 1 origin "$PIN"
-  git -C "$VENDOR" checkout -q --detach "$PIN"
-fi
-"$VENDOR/scripts/bootstrap.sh"
+command -v swiftly >/dev/null || brew install swiftly
+[[ -f ~/.swiftly/config.json ]] || swiftly init --assume-yes --skip-install --no-modify-profile
+. ~/.swiftly/env.sh
+swiftly install "$VERSION" --assume-yes
+swift sdk list | grep -qx "$SDK" ||
+  swift sdk install "https://download.swift.org/swift-$VERSION-release/wasm-sdk/swift-$VERSION-RELEASE/$SDK.artifactbundle.tar.gz" --checksum "$CHECKSUM"
+command -v wasm-opt >/dev/null || echo "Optional: 'brew install binaryen' makes downloads about a quarter smaller."

@@ -1,37 +1,36 @@
 ---
 name: preview
-description: Build one of the user's iOS apps for the browser, or change which apps the preview site offers. Use for "add <app>", "build <app>", "publish <app>", "remove <app>", or "which apps are on the site".
+description: Build one of the user's iOS apps or screens for the browser, extend our SwiftUI engine for it, or change which apps the preview site offers. Use for "add <app>", "build <app>", "publish <app>", "remove <app>", or "which apps are on the site".
 ---
 
 # Previewing an iOS app in the browser
 
-`preview.py` does the work; `previews.json` lists the apps. Run commands from the project root.
+`preview.py` does the work; `previews.json` lists the apps. Run commands from the project root. `README.md` explains the engine
+and lists what it supports.
+
+The user wants this built by ourselves: don't add other projects' code or packages to `engine/`, `tools/` or `site/`.
 
 ## Add an app
 
-1. Find the app target's folder: the one holding the `@main` file. Read its imports and check who owns the code
-   (`LICENSE`, `git remote -v`).
-2. Add an entry to `previews.json`. Required: `id` (lowercase, dashes), `name`, `module` (a Swift identifier), `source`
-   (relative to the project). Optional: `exclude` (globs relative to `source`), `swift` ("5" or "6"), `traits`, `compat`,
-   `credit`, `link`.
+1. Read the code: its imports, and the views and modifiers it uses. Check who owns it (`LICENSE`, `git remote -v`).
+   For a large app, start with one screen that needs few other files.
+2. Add an entry to `previews.json`. Required: `id` (lowercase, dashes), `name`, `module` (a Swift identifier),
+   `source` (relative to the project). Optional: `files` and `exclude` (patterns relative to `source`), `entry` (a folder
+   in `apps/` with the `@main` file, when showing one screen), `strings` (the `.xcstrings` file), `swift` ("5" or "6"),
+   `isolation` ("MainActor", when the original target has that setting), `credit`, `link`.
 3. `./preview.py build <id>` writes `dist/<id>.swiftweb`.
-4. Run it in the player (`./preview.py serve`), upload the file, and compare it with the iOS simulator.
-   Report the differences.
+4. Run it in the player (`./preview.py serve`), upload the file, use it, and compare it with the same code in the iOS
+   simulator. Report the differences.
 
 ## When a build fails
 
-- "no browser version": the import has no SwiftUIWeb module. `exclude` files the app can do without; otherwise say
-  the app can't run here.
-- A compile error in the app's code: usually an API that SwiftUIWeb lacks. `Docs/support.json` in
-  `.vendor/swiftui-web` lists what works.
-- One small missing Foundation API can get a stand-in in `compat/`, which the app opts into with
-  `"compat": ["NSExpression"]`. Match Apple's behaviour, test it against the real one, and tell the user it is there.
-- Never edit the original project, `.vendor/` or `.work/` to get past an error. Tell the user what is missing.
-- A trait is needed when the build says so (`Tools/Traits/traits.py` runs with each build):
-  `"traits": {"SwiftUIWeb": ["CoreData"]}`.
+- An error in the app's code usually names something the engine lacks. Add it to `engine/`, behaving as Apple's does, and add
+  a case to `tests/layout/shared/Cases.swift` if it affects layout. If it is large, tell the user first.
+- "the engine doesn't have these modules yet": leave out files the screen can do without, or say it can't run here.
+- Never edit the original project or `.work/` to get past an error.
 
 ## Publish or remove
 
 `./preview.py publish <id>` and `./preview.py unpublish <id>` change files under `site/` only. Pushing (the commands are in
-`README.md`) puts them on the public internet, where anyone can download the compiled app: confirm with the user which apps go online before
-the push, and don't publish code whose licence or owner doesn't allow it.
+`README.md`) puts them on the public internet, where anyone can download the compiled app: confirm with the user which apps
+go online before the push, and don't publish code whose licence or owner doesn't allow it.

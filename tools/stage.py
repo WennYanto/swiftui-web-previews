@@ -1,32 +1,29 @@
-"""Turns an Xcode app's source folder into a Swift package that builds for WebAssembly.
+"""Turns part of an iOS project into a Swift package that builds for the browser.
 
 The original project is only ever read. Its files are copied into a work folder:
 
-    Package.swift                 generated
+    Package.swift                 generated; depends on nothing but engine/
     Sources/<Module>/**.swift     the app's code, with `#if os(iOS)` read as true
-    Sources/<Module>/Compat/      our stand-ins for missing Apple API, when the app asks for them
-    Sources/<Module>/Resources/   loose files such as JSON and localized strings
-    Assets/                       asset catalogs and fonts, which SwiftUIWeb converts itself
+    strings.json                  the English translations the code uses
 """
 import fnmatch
-import importlib.util
 import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+ENGINE = ROOT / "engine"
 SKIPPED_FOLDERS = {".git", ".build", "DerivedData", "Pods", "Preview Content", "xcuserdata"}
-COMPAT = Path(__file__).resolve().parent.parent / "compat"
-FONTS = {".ttf", ".otf"}
-RESOURCES = {".json", ".strings", ".stringsdict", ".xcstrings", ".png", ".jpg", ".jpeg", ".gif",
-             ".svg", ".pdf", ".txt", ".csv", ".md", ".html", ".mp3", ".m4a", ".wav", ".mp4"}
 
-# Modules that ship with the Swift WebAssembly SDK itself.
-SDK_MODULES = {"Swift", "Observation", "Synchronization", "RegexBuilder", "_Concurrency"}
+# Modules that come with Swift itself. Foundation is missing on purpose: it would add about 10 MB to every
+# download, and its CGFloat and CGPoint would clash with the engine's.
+SDK_MODULES = {"Swift", "Observation", "Synchronization", "RegexBuilder", "_Concurrency", "FoundationEssentials"}
 
 IMPORT = re.compile(
     r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|package|internal|fileprivate|private)\s+)?"
     r"import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(\w+)", re.M)
+CONDITION = re.compile(r"^[ \t]*#(?:if|elseif)\b.*$", re.M)
 
 
 class StageError(Exception):
@@ -37,157 +34,123 @@ class StageError(Exception):
 class App:
     id: str
     name: str
-    module: str
+    module: str                                   # a Swift identifier
     source: Path
-    exclude: list = field(default_factory=list)
-    traits: dict = field(default_factory=dict)
-    compat: list = field(default_factory=list)
+    files: list = field(default_factory=list)     # patterns relative to `source`; empty means every Swift file
+    exclude: list = field(default_factory=list)   # patterns to leave out
+    entry: Path = None                            # our own folder with the @main file, for one screen of a larger app
+    strings: Path = None                          # the app's .xcstrings file
     swift: str = "5"
+    isolation: str = ""                           # "MainActor" when the original target has that setting
     credit: str = ""
     link: str = ""
 
 
-def products_by_module(vendor: Path) -> dict:
-    """Which SwiftUIWeb package provides each importable module."""
-    found = {}
-    for package, folder in (("SwiftUIWeb", ""), ("Shadows", "Packages/Shadows"), ("UIKitWeb", "Packages/UIKitWeb")):
-        manifest = (vendor / folder / "Package.swift").read_text()
-        for name in re.findall(r'^\s*\.library\(name: "(\w+)"', manifest, re.M):
-            found.setdefault(name, package)
-    return found
+def engine_modules() -> set:
+    return set(re.findall(r'^\s*\.library\(name: "(\w+)"', (ENGINE / "Package.swift").read_text(), re.M))
 
 
 def source_files(app: App):
-    for path in sorted(app.source.rglob("*")):
+    """The app's Swift files, as pairs of a path and where it goes in the package."""
+    def matches(relative, patterns):
+        return any(fnmatch.fnmatch(relative.as_posix(), pattern) for pattern in patterns)
+
+    unused = set(app.files)
+    for path in sorted(app.source.rglob("*.swift")):
         relative = path.relative_to(app.source)
-        if not path.is_file() or path.name.startswith("."):
+        if not path.is_file() or SKIPPED_FOLDERS & set(relative.parts) or matches(relative, app.exclude):
             continue
-        if any(part in SKIPPED_FOLDERS for part in relative.parts):
+        if app.files and not matches(relative, app.files):
             continue
-        if any(fnmatch.fnmatch(relative.as_posix(), pattern) for pattern in app.exclude):
-            continue
+        unused -= {pattern for pattern in unused if matches(relative, [pattern])}
         yield path, relative
+    if unused:
+        raise StageError(f"no file in {app.source} matches: {', '.join(sorted(unused))}")
+    if app.entry:
+        for path in sorted(app.entry.glob("*.swift")):
+            yield path, Path("Entry") / path.name
 
 
-def _ios_rewriter(vendor: Path):
-    spec = importlib.util.spec_from_file_location("ios_conditions", vendor / "scripts/ios-conditions.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.rewrite
+def read_as_ios(code: str) -> str:
+    """Makes `#if os(iOS)` true. The compiler itself says it is building for WASI."""
+    return CONDITION.sub(lambda line: re.sub(r"\bos\(\s*iOS\s*\)", "true", line.group()), code)
 
 
-def _write_if_changed(path: Path, data: bytes):
-    """Unchanged files keep their timestamp, so the next build is incremental."""
-    if path.exists() and path.read_bytes() == data:
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+def english(catalog: Path, code: str) -> dict:
+    """The translations whose key appears in the code. Plural forms are not supported yet."""
+    found = {}
+    for key, entry in json.loads(catalog.read_text())["strings"].items():
+        value = entry.get("localizations", {}).get("en", {}).get("stringUnit", {}).get("value")
+        if value is not None and json.dumps(key, ensure_ascii=False) in code:
+            found[key] = value
+    return found
 
 
-def _destination(relative: Path, module: str):
-    """Where a source file goes in the package, or None to leave it out."""
-    if any(part.endswith(".xcassets") for part in relative.parts) or relative.suffix.lower() in FONTS:
-        return Path("Assets") / relative
-    if relative.suffix == ".swift":
-        return Path("Sources") / module / relative
-    if relative.suffix.lower() in RESOURCES:
-        return Path("Sources") / module / "Resources" / relative
-    return None
-
-
-def manifest(app: App, imports: set, products: dict, vendor: Path, has_resources: bool) -> str:
-    modules = sorted((imports | {"SwiftUI", "UIKit", "Foundation", "Combine"}) & products.keys())
-    dependencies = [f'.product(name: "{name}", package: "{products[name]}"'
-                    + (', condition: .when(platforms: [.wasi])' if products[name] == "Shadows" else "") + ")"
-                    for name in modules]
-    dependencies.append('.product(name: "SwiftUIWebCanvas", package: "SwiftUIWeb")')
-
-    def package(name, folder):
-        traits = app.traits.get(name)
-        suffix = f", traits: {json.dumps(traits)}" if traits else ""
-        return f'.package(name: "{name}", path: {json.dumps(str(vendor / folder))}{suffix})'
-
-    joined = ",\n                ".join(dependencies)
-    resources = '\n            resources: [.process("Resources")],' if has_resources else ""
-    return f"""// swift-tools-version: 6.1
+def manifest(app: App) -> str:
+    settings = [f".swiftLanguageMode(.v{app.swift})"]
+    if app.isolation:
+        settings.append(f".defaultIsolation({app.isolation}.self)")
+    products = ", ".join(f'.product(name: "{name}", package: "engine")' for name in sorted(engine_modules()))
+    return f"""// swift-tools-version: 6.2
 // Generated by tools/stage.py for {app.name}. Edits here are overwritten.
 import PackageDescription
 
 let package = Package(
-    name: "{app.module}",
-    defaultLocalization: "en",
-    platforms: [.macOS(.v14)],
-    dependencies: [
-        {package("SwiftUIWeb", "")},
-        {package("Shadows", "Packages/Shadows")},
-        {package("UIKitWeb", "Packages/UIKitWeb")},
-        // Provides the `swift package js` command that produces the browser bundle.
-        .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", from: "0.49.0"),
-    ],
-    targets: [
-        .executableTarget(
-            name: "{app.module}",
-            dependencies: [
-                {joined},
-            ],{resources}
-            swiftSettings: [
-                .swiftLanguageMode(.v{app.swift}),
-                // On iOS, SwiftUI and UIKit re-export Foundation; SwiftUIWeb's cannot.
-                .unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "Foundation"], .when(platforms: [.wasi])),
-            ],
-            // The linker's default 64 KB stack overflows on deep view trees.
-            linkerSettings: [.unsafeFlags(["-Xlinker", "-z", "-Xlinker", "stack-size=8388608"], .when(platforms: [.wasi]))]
-        ),
-    ]
+  name: "{app.module}",
+  dependencies: [.package(path: {json.dumps(str(ENGINE))})],
+  targets: [
+    .executableTarget(
+      name: "{app.module}",
+      dependencies: [{products}],
+      swiftSettings: [{", ".join(settings)}],
+      linkerSettings: [.unsafeFlags([
+        // The page keeps calling the app after `main` has returned.
+        "-Xclang-linker", "-mexec-model=reactor", "-Xlinker", "--export=__main_argc_argv",
+        // No debug information, and room for deep view trees: the usual stack is only 64 KB.
+        "-Xlinker", "--strip-debug", "-Xlinker", "-z", "-Xlinker", "stack-size=8388608",
+      ])]
+    )
+  ]
 )
 """
 
 
-def stage(app: App, vendor: Path, package: Path):
+def _write_if_changed(path: Path, text: str):
+    """Unchanged files keep their timestamp, so the next build is incremental."""
+    if path.exists() and path.read_text() == text:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def stage(app: App, package: Path) -> set:
+    """Writes the package and returns the modules the app imports."""
     if not app.source.is_dir():
         raise StageError(f"source folder not found: {app.source}")
-    rewrite = _ios_rewriter(vendor)
-    products = products_by_module(vendor)
-    written, imports, entry_points = set(), set(), []
-
+    target = package / "Sources" / app.module
+    code, imports, entry_points = {}, set(), []
     for path, relative in source_files(app):
-        destination = _destination(relative, app.module)
-        if destination is None:
-            continue
-        data = path.read_bytes()
-        if path.suffix == ".swift":
-            text = rewrite(data.decode("utf-8"))
-            imports.update(IMPORT.findall(text))
-            if re.search(r"^\s*@main\b", text, re.M):
-                entry_points.append(relative.as_posix())
-            data = text.encode("utf-8")
-        _write_if_changed(package / destination, data)
-        written.add(package / destination)
-
-    for name in app.compat:
-        stand_in = COMPAT / f"{name}.swift"
-        if not stand_in.exists():
-            raise StageError(f"no stand-in called {name} in {COMPAT}")
-        destination = package / "Sources" / app.module / "Compat" / stand_in.name
-        _write_if_changed(destination, stand_in.read_bytes())
-        written.add(destination)
+        text = read_as_ios(path.read_text())
+        code[target / relative] = text
+        imports.update(IMPORT.findall(text))
+        if re.search(r"^\s*@main\b", text, re.M):
+            entry_points.append(relative.as_posix())
 
     if len(entry_points) != 1:
         raise StageError(f"expected one @main entry point, found {len(entry_points)}: {entry_points}. "
-                         "Point `source` at the app target's folder, or `exclude` the extra targets.")
-    unknown = sorted(imports - products.keys() - SDK_MODULES - {app.module})
+                         "Narrow `files`, or add an `entry` folder that opens one screen.")
+    unknown = sorted(imports - engine_modules() - SDK_MODULES - {app.module})
     if unknown:
-        raise StageError("these imports have no browser version: " + ", ".join(unknown) + ". "
-                         "`exclude` the files that use them, or choose another app.")
+        raise StageError("the engine doesn't have these modules yet: " + ", ".join(unknown) + ".")
 
-    has_resources = any("Resources" == p.relative_to(package / "Sources" / app.module).parts[0]
-                        for p in written if p.is_relative_to(package / "Sources" / app.module) and p.suffix != ".swift")
-    package_file = package / "Package.swift"
-    _write_if_changed(package_file, manifest(app, imports, products, vendor, has_resources).encode())
+    for path, text in code.items():
+        _write_if_changed(path, text)
+    _write_if_changed(package / "Package.swift", manifest(app))
+    strings = english(app.strings, "\n".join(code.values())) if app.strings else {}
+    _write_if_changed(package / "strings.json", json.dumps(strings, indent=2, ensure_ascii=False) + "\n")
 
     # Drop files that the app no longer has.
-    for folder in ("Sources", "Assets"):
-        for path in (package / folder).rglob("*"):
-            if path.is_file() and path not in written:
-                path.unlink()
-    return sorted(imports)
+    for path in (package / "Sources").rglob("*"):
+        if path.is_file() and path not in code:
+            path.unlink()
+    return imports

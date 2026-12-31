@@ -1,0 +1,15 @@
+{
+  "apps": [
+    {
+      "id": "calculator-ui",
+      "name": "Calculator UI",
+      "module": "Calculator_UI",
+      "source": "../Calculator_UI/Calculator_UI",
+      "credit": "Shubham Kr. Singh (MIT)",
+      "link": "https://github.com/Shubham0812/Calculator_UI",
+      "compat": [
+        "NSExpression"
+      ]
+    }
+  ]
+}

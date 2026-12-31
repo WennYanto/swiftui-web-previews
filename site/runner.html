@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Starts one app. The service worker serves this page as run/<app>/, beside the app's files.
+     ?platform=ios picks the iPhone look; ?scheme=light|dark overrides the system appearance. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwiftUI preview</title>
+<style>
+  :root { color-scheme: light dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: Canvas; }
+  #app { position: relative; width: 100%; height: 100%; }
+  #status { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center;
+            font: 15px/1.45 -apple-system, system-ui, sans-serif; color: GrayText; background: Canvas; }
+  #status[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="status" role="status">Loading…</div>
+<script>
+  // SwiftUIWeb asks matchMedia for the appearance, so an override has to answer there.
+  const scheme = new URLSearchParams(location.search).get("scheme");
+  if (scheme === "light" || scheme === "dark") {
+    document.documentElement.style.colorScheme = scheme;
+    const system = window.matchMedia.bind(window);
+    window.matchMedia = (query) => {
+      const asked = /prefers-color-scheme:\s*(light|dark)/.exec(query);
+      if (!asked) return system(query);
+      return { matches: asked[1] === scheme, media: query, onchange: null,
+               addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
+    };
+  }
+</script>
+<script src="assets/manifest.js"></script>
+<script type="module">
+  const status = document.getElementById("status");
+  const tell = (type, detail) => { if (parent !== window) parent.postMessage({ source: "swiftweb", type, detail }, location.origin); };
+  const fail = (error) => {
+    const message = error?.message ?? String(error);
+    status.hidden = false;
+    status.textContent = `The app stopped: ${message}`;
+    tell("failed", message);
+  };
+  let running = false;
+  const ready = () => { running = true; status.hidden = true; tell("ready"); };
+  // Once the app runs, only a WebAssembly trap ends it; a failed image download doesn't.
+  const check = (error) => { if (!running || error instanceof WebAssembly.RuntimeError) fail(error); };
+
+  window.addEventListener("error", (event) => check(event.error ?? event.message));
+  window.addEventListener("unhandledrejection", (event) => check(event.reason));
+  document.addEventListener("swiftuiwebready", ready, { once: true });
+  try {
+    const info = await (await fetch("bundle.json")).json();
+    document.title = info.name;
+    const { init } = await import(new URL("index.js", location.href));
+    await init({ module: fetch(info.wasm) });
+  } catch (error) {
+    fail(error);
+  }
+</script>
+</body>
+</html>

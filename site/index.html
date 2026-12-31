@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwiftUI Previews</title>
+<meta name="description" content="Run SwiftUI apps in the browser with WebAssembly.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside>
+  <h1>SwiftUI Previews</h1>
+  <label id="drop" class="drop">
+    <input id="file" type="file" accept=".swiftweb,.zip">
+    <strong>Upload an app</strong>
+    <span>Choose or drop a .swiftweb file. It stays in this browser.</span>
+  </label>
+  <p id="message" role="alert" hidden></p>
+  <section aria-labelledby="published-title">
+    <h2 id="published-title">Library</h2>
+    <ul id="published"></ul>
+  </section>
+  <section aria-labelledby="uploaded-title">
+    <h2 id="uploaded-title">Your uploads</h2>
+    <ul id="uploaded"></ul>
+  </section>
+  <footer>Only upload apps you trust: they run as code on this page. Apps are drawn by
+    <a href="https://github.com/iamcgn/swiftui-web">SwiftUIWeb</a>, an independent project that is not affiliated with Apple.</footer>
+</aside>
+<main>
+  <div class="toolbar">
+    <label>Device <select id="device"></select></label>
+    <label>Appearance
+      <select id="scheme"><option value="light">Light</option><option value="dark">Dark</option></select>
+    </label>
+    <button id="restart" type="button" disabled>Restart</button>
+    <a id="full" target="_blank" rel="noopener" hidden>Open full screen</a>
+    <output id="state"></output>
+  </div>
+  <div id="stage"><p id="empty">Choose an app from the library, or upload one.</p></div>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

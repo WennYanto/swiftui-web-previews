@@ -1,0 +1,67 @@
+// The phone an app is shown in. The app fills the space between the status bar and the home
+// indicator, which the phone draws itself: SwiftUIWeb has no safe areas of its own.
+
+/** Sizes in points, portrait. `top` and `bottom` are the safe areas. */
+export const DEVICES = [
+  { id: "iphone-17", name: "iPhone 17", width: 402, height: 874, top: 62, bottom: 34, corner: 55 },
+  { id: "iphone-17-pro-max", name: "iPhone 17 Pro Max", width: 440, height: 956, top: 62, bottom: 34, corner: 55 },
+  { id: "iphone-se", name: "iPhone SE", width: 375, height: 667, top: 20, bottom: 0, corner: 8 },
+];
+
+const BEZEL = 24;
+
+export class Phone {
+  #stage; #element; #device;
+
+  constructor(stage) {
+    this.#stage = stage;
+    new ResizeObserver(() => this.#fit()).observe(stage);
+  }
+
+  /** Starts `url` in a new phone, replacing the one on the stage. */
+  show(url, title, device, scheme) {
+    this.#element?.remove();
+    this.#device = device;
+
+    const phone = document.createElement("div");
+    phone.className = `phone ${scheme}`;
+    phone.style.width = `${device.width}px`;
+    phone.style.height = `${device.height}px`;
+    phone.style.setProperty("--corner", `${device.corner}px`);
+
+    const bar = document.createElement("div");
+    bar.className = device.bottom ? "status-bar" : "status-bar small";
+    bar.style.height = `${device.top}px`;
+    bar.setAttribute("aria-hidden", "true");
+    bar.innerHTML = `<span class="time">9:41</span>${device.bottom ? '<span class="island"></span>' : ""}`;
+
+    const frame = document.createElement("iframe");
+    frame.title = title;
+    frame.src = url;
+    frame.allow = "autoplay; clipboard-write; fullscreen";
+    phone.append(bar, frame);
+
+    if (device.bottom) {
+      const home = document.createElement("div");
+      home.className = "home";
+      home.style.height = `${device.bottom}px`;
+      phone.append(home);
+    }
+    this.#element = phone;
+    this.#stage.append(phone);
+    this.#fit();
+    return frame;
+  }
+
+  clear() {
+    this.#element?.remove();
+    this.#element = undefined;
+  }
+
+  #fit() {
+    if (!this.#element) return;
+    const { width, height } = this.#device;
+    const scale = Math.min(1, (this.#stage.clientHeight - BEZEL) / (height + BEZEL), (this.#stage.clientWidth - BEZEL) / (width + BEZEL));
+    this.#element.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  }
+}

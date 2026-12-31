@@ -98,7 +98,16 @@ public struct EnvironmentValues {
   /// Set by `.tint(_:)`. Without it, each control has a color of its own.
   var tint: Color?
   var form = FormStyle()
+  public var scenePhase = ScenePhase.active
+  var fontDesign: Font.Design?
+  var hasEqualDigits = false
+  public var minimumScaleFactor = 1.0
+  var buttonStyle: (any ButtonStyle)?
+  var isIconOnly = false
 }
+
+/// Whether the app is in use, or the browser shows another tab.
+public enum ScenePhase: Sendable { case background, inactive, active }
 
 public enum ColorScheme: Sendable, CaseIterable { case light, dark }
 

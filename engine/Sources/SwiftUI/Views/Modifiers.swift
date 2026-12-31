@@ -33,7 +33,7 @@ final class FrameNode: WrapperNode {
     return CGSize(width: width.length(proposal.width, content: content.width),
                   height: height.length(proposal.height, content: content.height))
   }
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let own = CGRect(origin: origin, size: size(proposal))
     let inner = offer(proposal)
     child.place(at: alignment.place(child.size(inner), in: own), inner, on: canvas)
@@ -57,7 +57,7 @@ final class PaddingNode: WrapperNode {
     let content = child.size(offer(proposal))
     return CGSize(width: content.width + across, height: content.height + along)
   }
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     child.place(at: CGPoint(x: origin.x + insets.leading, y: origin.y + insets.top), offer(proposal), on: canvas)
   }
 }
@@ -68,8 +68,58 @@ final class OffsetNode: WrapperNode {
     self.offset = offset
     super.init(id, child)
   }
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     child.place(at: CGPoint(x: origin.x + offset.width, y: origin.y + offset.height), proposal, on: canvas)
+  }
+}
+
+final class PositionNode: WrapperNode {
+  private let point: CGPoint
+  init(_ id: String, _ child: Node, _ point: CGPoint) {
+    self.point = point
+    super.init(id, child)
+  }
+  override func measure(_ proposal: Proposal) -> CGSize {
+    let content = child.size(proposal)
+    return CGSize(width: proposal.width ?? content.width, height: proposal.height ?? content.height)
+  }
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
+    let content = child.size(proposal)
+    child.place(at: CGPoint(x: origin.x + point.x - content.width / 2, y: origin.y + point.y - content.height / 2), proposal, on: canvas)
+  }
+}
+
+public enum ContentMode: Sendable { case fit, fill }
+
+final class AspectNode: WrapperNode {
+  private let ratio: Double?
+  private let mode: ContentMode
+  init(_ id: String, _ child: Node, _ ratio: Double?, _ mode: ContentMode) {
+    (self.ratio, self.mode) = (ratio, mode)
+    super.init(id, child)
+  }
+  private func offer(_ proposal: Proposal) -> Proposal {
+    let ideal = child.size(Proposal(nil, nil))
+    let ratio = ratio ?? (ideal.height > 0 ? ideal.width / ideal.height : 1)
+    guard proposal.width != nil || proposal.height != nil else { return Proposal(ideal.width, ideal.width / ratio) }
+    let byWidth = (proposal.width ?? .infinity), byHeight = (proposal.height ?? .infinity) * ratio
+    let width = mode == .fit || proposal.width == nil || proposal.height == nil ? min(byWidth, byHeight) : max(byWidth, byHeight)
+    return Proposal(width, width / ratio)
+  }
+  override func measure(_ proposal: Proposal) -> CGSize { child.size(offer(proposal)) }
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
+    child.place(at: origin, offer(proposal), on: canvas)
+  }
+}
+
+final class EdgeToEdgeNode: WrapperNode {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
+    let frame = canvas.extend(CGRect(origin: origin, size: size(proposal)))
+    let offer = Proposal(frame.size)
+    let safeArea = canvas.safeArea
+    canvas.safeArea = canvas.screen
+    child.place(at: Alignment.center.place(child.size(offer), in: frame), offer, on: canvas)
+    canvas.safeArea = safeArea
   }
 }
 
@@ -110,6 +160,21 @@ extension View {
       return node
     }
   }
+  public func zIndex(_ value: Double) -> some View { withTraits { $0.zIndex = value } }
+  func withTraits(_ change: @escaping (inout Traits) -> Void) -> some View {
+    wrapped {
+      let node = WrapperNode($1.path, $0)
+      change(&node.traits)
+      return node
+    }
+  }
+  /// Puts the view's middle at a point of the space around it, and takes all of that space.
+  public func position(_ point: CGPoint) -> some View { wrapped { PositionNode($1.path, $0, point) } }
+  public func aspectRatio(_ ratio: CGFloat? = nil, contentMode: ContentMode) -> some View {
+    wrapped { AspectNode($1.path, $0, ratio, contentMode) }
+  }
+  /// Reaches under the bars and into the corners, without changing the layout around it.
+  public func ignoresSafeArea() -> some View { wrapped { EdgeToEdgeNode($1.path, $0) } }
 }
 
 // MARK: - Layers
@@ -125,7 +190,7 @@ final class LayerNode: WrapperNode {
     super.init(id, child)
   }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let own = CGRect(origin: origin, size: size(proposal))
     let offer = Proposal(own.size)
     if !isBehind { child.place(at: origin, proposal, on: canvas) }
@@ -148,6 +213,9 @@ extension View {
       return LayerNode(context.path, node, layer: FillNode(context.path + "/fill", css), alignment: .center, isBehind: true)
     }
   }
+  public func background<S: ShapeStyle, T: Shape>(_ style: S, in shape: T) -> some View {
+    layer(shape.fill(style), .center, isBehind: true)
+  }
   @_disfavoredOverload
   public func background<V: View>(_ view: V, alignment: Alignment = .center) -> some View {
     layer(view, alignment, isBehind: true)
@@ -169,17 +237,18 @@ extension View {
 final class EffectNode: WrapperNode {
   private let css: (CGSize) -> String
   private let attributes: String
+  private let touch: (@MainActor (_Touch) -> Void)?
   private let action: (@MainActor () -> Void)?
 
-  init(_ id: String, _ child: Node, attributes: String = "", action: (@MainActor () -> Void)? = nil,
-       css: @escaping (CGSize) -> String = { _ in "" }) {
-    (self.css, self.attributes, self.action) = (css, attributes, action)
+  init(_ id: String, _ child: Node, attributes: String = "", touch: (@MainActor (_Touch) -> Void)? = nil,
+       action: (@MainActor () -> Void)? = nil, css: @escaping (CGSize) -> String = { _ in "" }) {
+    (self.css, self.attributes, self.touch, self.action) = (css, attributes, touch, action)
     super.init(id, child)
   }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let size = size(proposal)
-    canvas.add(.box, id, CGRect(origin: origin, size: size), css: css(size), attributes: attributes, action: action, content: {
+    canvas.add(.box, id, CGRect(origin: origin, size: size), css: css(size), attributes: attributes, touch: touch, action: action, content: {
       child.place(at: origin, proposal, on: canvas)
     })
   }
@@ -189,12 +258,28 @@ extension View {
   public func cornerRadius(_ radius: CGFloat) -> some View {
     wrapped { EffectNode($1.path, $0, css: { _ in "overflow:hidden;border-radius:\(radius)px" }) }
   }
+  /// Blurs what is behind the view, whose background should let some of that through, and adds a shadow.
+  func glass(radius: Double) -> some View {
+    wrapped { EffectNode($1.path, $0, css: { _ in "overflow:hidden;border-radius:\(radius)px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 0 40px rgba(0,0,0,.2)" }) }
+  }
   public func clipShape<S: Shape>(_ shape: S) -> some View {
     wrapped { EffectNode($1.path, $0, css: { "clip-path:path('\(shape.path(in: CGRect(origin: .zero, size: $0)).svg)')" }) }
   }
   public func opacity(_ opacity: Double) -> some View {
     wrapped { EffectNode($1.path, $0, css: { _ in "opacity:\(opacity)" }) }
   }
+  public func scaleEffect(_ scale: CGFloat) -> some View { scaleEffect(x: scale, y: scale) }
+  public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1) -> some View {
+    wrapped { EffectNode($1.path, $0, css: { _ in "transform:scale(\(x),\(y))" }) }
+  }
+  public func rotationEffect(_ angle: Angle) -> some View {
+    wrapped { EffectNode($1.path, $0, css: { _ in "transform:rotate(\(angle.radians)rad)" }) }
+  }
+  public func allowsHitTesting(_ isEnabled: Bool) -> some View {
+    wrapped { EffectNode($1.path, $0, css: { _ in isEnabled ? "" : "pointer-events:none" }) }
+  }
+  /// Every view already reacts in its whole frame.
+  public func contentShape<S: Shape>(_ shape: S) -> some View { self }
   public func shadow(
     color: Color = Color(white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0
   ) -> some View {
@@ -210,6 +295,9 @@ extension View {
 extension View {
   public func font(_ font: Font?) -> some View { inheriting { $0.environment.font = font } }
   public func fontWeight(_ weight: Font.Weight?) -> some View { inheriting { $0.environment.fontWeight = weight } }
+  public func fontDesign(_ design: Font.Design?) -> some View { inheriting { $0.environment.fontDesign = design } }
+  public func monospacedDigit() -> some View { inheriting { $0.environment.hasEqualDigits = true } }
+  public func minimumScaleFactor(_ factor: CGFloat) -> some View { inheriting { $0.environment.minimumScaleFactor = factor } }
   public func bold() -> some View { fontWeight(.bold) }
   public func foregroundColor(_ color: Color?) -> some View { inheriting { $0.environment.foreground = color } }
   public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some View {
@@ -245,7 +333,60 @@ extension View {
   }
 }
 
+extension View {
+  /// Starts work when the view appears, and cancels it when the view goes.
+  public func task(priority: TaskPriority = .userInitiated, _ action: @escaping @MainActor () async -> Void) -> some View {
+    inheriting { context in
+      let running = Runtime.shared.keepState(context.path + ".task") { nil as Task<Void, Never>? }
+      Runtime.shared.watchVisibility(
+        context.path + ".task", appear: { running.value = Task(priority: priority) { await action() } },
+        disappear: { running.value?.cancel() }
+      )
+    }
+  }
+}
+
+// MARK: - The phone
+
+public struct SensoryFeedback: Sendable {
+  public static let impact = SensoryFeedback()
+  public static let selection = SensoryFeedback()
+  public static let success = SensoryFeedback()
+}
+
+/// The browser has no status bar, home indicator or haptics of the phone, so these change nothing.
+extension View {
+  public func statusBarHidden(_ isHidden: Bool = true) -> some View { self }
+  public func persistentSystemOverlays(_ visibility: Visibility) -> some View { self }
+  public func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> some View { self }
+}
+
 // MARK: - Accessibility
+
+public struct AccessibilityTraits: OptionSet, Sendable {
+  public let rawValue: Int
+  public init(rawValue: Int) { self.rawValue = rawValue }
+  public static let isButton = AccessibilityTraits(rawValue: 1)
+  public static let isSelected = AccessibilityTraits(rawValue: 2)
+}
+public enum AccessibilityChildBehavior: Sendable { case ignore, combine, contain }
+
+extension View {
+  public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> some View {
+    var attributes: [String] = []
+    if traits.contains(.isButton) { attributes.append("role=button") }
+    if traits.contains(.isSelected) { attributes.append("aria-current=true") }
+    let text = attributes.joined(separator: "\u{1D}")
+    return wrapped { EffectNode($1.path, $0, attributes: text) }
+  }
+  public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View {
+    wrapped { EffectNode($1.path, $0, attributes: children == .contain ? "" : "role=group") }
+  }
+  @_disfavoredOverload
+  public func accessibilityLabel<S: StringProtocol>(_ label: S) -> some View {
+    wrapped { EffectNode($1.path, $0, attributes: "aria-label=\(label)") }
+  }
+}
 
 extension View {
   public func accessibilityHidden(_ isHidden: Bool) -> some View {

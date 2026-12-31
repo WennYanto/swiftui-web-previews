@@ -1,6 +1,9 @@
 // The page's side of the engine: it starts the app's WebAssembly and shows the boxes Swift sends.
 // Sources/CHost/include/CHost.h lists the functions Swift may call.
 
+import { audioFunctions } from "./audio.js";
+import { listenToKeys } from "./keys.js";
+import { sceneFunctions } from "./scene.js";
 import { operatingSystem, supplyMissing } from "./wasi.js";
 
 const decoder = new TextDecoder();
@@ -9,6 +12,7 @@ const container = document.getElementById("app");
 let app; // the WebAssembly instance's exports
 let strings = {};
 let isScheduled = false;
+let seconds = 0; // how long the next screen may take to move into place
 
 const read = (at, length) => decoder.decode(new Uint8Array(app.memory.buffer, at, length));
 
@@ -22,14 +26,35 @@ ruler.append(line);
 
 const TEXT = "white-space:pre-wrap;overflow-wrap:break-word";
 
+/** Where English words may break: "re|sume", "pic|ture". A rough rule, because browsers don't hyphenate words with a capital. */
+const SYLLABLE = /(?<=\w[aeiouy])(?=[^\Waeiouy][aeiouy]\w)|(?<=[aeiouy][^\Waeiouy])(?=[^\Waeiouy]\w{2})/gi;
+
+/** iOS hyphenates a word only when it is wider than a whole line. */
+function hyphenate(text) {
+  const range = document.createRange(), whole = line.firstChild;
+  if (!whole || line.getBoundingClientRect().height < 1.5 * parseFloat(line.style.lineHeight)) return;
+  for (const { index, 0: word } of text.matchAll(/\S+/g)) {
+    range.setStart(whole, index);
+    range.setEnd(whole, index + word.length);
+    if (new Set([...range.getClientRects()].map(({ top }) => top)).size < 2) continue;
+    const span = document.createElement("span");
+    span.style.hyphens = "manual";
+    span.textContent = word.replace(SYLLABLE, "\u00AD");
+    line.replaceChildren(text.slice(0, index), span, text.slice(index + word.length));
+    return;
+  }
+}
+
 /** Puts text in the ruler, broken into lines as iOS does. */
 function layOut(text, css, width) {
   line.style.cssText = `${css};width:${width};${TEXT}`;
   line.textContent = text;
+  hyphenate(text);
 
-  // iOS doesn't leave a word alone on the last line: it moves the word before it down too.
-  const words = [...text.matchAll(/\S+/g)].slice(-3);
-  if (words.length < 3) return;
+  // iOS doesn't leave a word alone on the last line, unless the first line would then have only one: it moves the word
+  // before it down too.
+  const all = [...text.matchAll(/\S+/g)], words = all.slice(-3);
+  if (all.length < 4 || line.childElementCount) return;
   const [first, second, last] = words.map(({ index, 0: word }) => {
     const range = document.createRange();
     range.setStart(line.firstChild, index);
@@ -54,7 +79,8 @@ function measure(text, css, maxWidth) {
   const parts = [...range.getClientRects()];
   if (!parts.length) return [0, 1];
   const lineHeight = parseFloat(line.style.lineHeight);
-  const longest = Math.max(...parts.map((part) => part.right)) - Math.min(...parts.map((part) => part.left));
+  const hyphen = line.childElementCount && line.children[0].style.hyphens === "manual" ? 0.46 * parseFloat(line.style.fontSize) : 0; // not in `parts`
+  const longest = Math.max(...parts.map((part, index) => part.right + (index < parts.length - 1 ? hyphen : 0))) - Math.min(...parts.map((part) => part.left));
   return [longest, Math.max(1, Math.round(line.getBoundingClientRect().height / lineHeight))];
 }
 
@@ -64,7 +90,8 @@ const shifts = new Map();
 
 /** How far to move text so that its baseline is where iOS has it. Browsers round it differently. */
 function baselineShift(style) {
-  const font = `${style.font}`;
+  // Not `style.font`, which is empty when the digits are monospaced.
+  const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize}/${style.lineHeight} ${style.fontFamily}`;
   if (!shifts.has(font)) {
     line.style.cssText = `font:${font}`;
     const mark = document.createElement("span");
@@ -113,6 +140,7 @@ function show(screen) {
   // Boxes inside a box that goes leave with it, so a page can slide out whole.
   for (const element of gone) if (!gone.has(element.parentElement)) leave(element);
   shown = next;
+  seconds = 0;
   for (const { element } of next.values()) if (element.dataset.anchor) placeBeside(element, next.get(element.dataset.anchor)?.element);
 }
 
@@ -162,18 +190,66 @@ function update(element, kind, [, , , x, y, width, height, css, content, action,
   } else {
     element.style.cssText = `${place};${css}`;
   }
+  if (seconds > 0 && !isCalm.matches) element.style.transition = `all ${seconds}s ${MOVE.easing}`;
 
   if (kind !== "path") for (const { name } of [...element.attributes]) if (name !== "style") element.removeAttribute(name);
   for (const attribute of attributes.split("\x1d").filter(Boolean)) {
     const split = attribute.indexOf("=");
     element.setAttribute(attribute.slice(0, split), attribute.slice(split + 1));
   }
+  if (element.dataset.scene) showScene(element);
+  if (element.dataset.touch) element.style.touchAction = "none";
   element.dataset.action = action;
   if (action !== "-1") {
     if (!element.hasAttribute("role")) element.setAttribute("role", "button");
     element.tabIndex = 0;
     element.style.cursor = "pointer";
   }
+}
+
+// MARK: - Touches
+
+const PHASE = { pointerdown: 0, pointermove: 1, pointerup: 2, pointercancel: 3 };
+const fingers = new Map(); // pointer → the element it went down on
+
+/** Tells Swift where a finger is on the view it started on, also when it has left that view. */
+function touch(event) {
+  if (event.type === "pointerdown") {
+    const target = event.button === 0 && event.target.closest?.("[data-touch]");
+    if (!target) return;
+    fingers.set(event.pointerId, target);
+    if (event.isTrusted) target.setPointerCapture(event.pointerId);
+  }
+  const target = fingers.get(event.pointerId);
+  if (!target) return;
+  if (event.type === "pointerup" || event.type === "pointercancel") fingers.delete(event.pointerId);
+  // The box around it doesn't turn or shrink with the view, so places stay the same while that happens.
+  const outer = target.offsetParent?.getBoundingClientRect() ?? { left: 0, top: 0 };
+  app.swiftweb_touch(Number(target.dataset.touch), PHASE[event.type],
+    event.clientX - outer.left - target.offsetLeft, event.clientY - outer.top - target.offsetTop);
+}
+
+// MARK: - 3D scenes
+
+let lastFrame = 0;
+let isDrawing = false;
+
+function showScene(element) {
+  if (!element.querySelector("canvas")) {
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = "position:absolute;width:100%;height:100%;display:block";
+    element.append(canvas);
+  }
+  if (!isDrawing) requestAnimationFrame(drawFrame);
+  isDrawing = true;
+}
+
+function drawFrame(time) {
+  isDrawing = Boolean(container.querySelector("[data-scene]"));
+  if (!isDrawing) return void (lastFrame = 0);
+  app.swiftweb_frame(lastFrame ? (time - lastFrame) / 1000 : 0);
+  lastFrame = time;
+  requestAnimationFrame(drawFrame);
 }
 
 function tap(event) {
@@ -190,6 +266,9 @@ function tap(event) {
 
 // MARK: - The functions Swift calls
 
+const soon = new MessageChannel();
+soon.port1.onmessage = () => app.swiftweb_run_tasks();
+
 const host = {
   measure_text(text, length, css, cssLength, maxWidth, result) {
     const [width, lines] = measure(read(text, length), read(css, cssLength), maxWidth);
@@ -201,6 +280,13 @@ const host = {
     isScheduled = true;
     requestAnimationFrame(() => { isScheduled = false; app.swiftweb_render(); });
   },
+  animate(time) { seconds = time; },
+  wake(milliseconds) {
+    if (milliseconds > 0) setTimeout(() => app.swiftweb_run_tasks(), milliseconds);
+    else soon.port2.postMessage(0); // `setTimeout` would wait at least 4 ms
+  },
+  ...sceneFunctions(() => app.memory, (id) => container.querySelector(`[data-scene="${id}"] canvas`)),
+  ...audioFunctions(() => app),
   translate(key, length, buffer, capacity) {
     const value = strings[read(key, length)];
     if (value === undefined) return -1;
@@ -213,7 +299,7 @@ const host = {
 
 // MARK: - Starting
 
-export async function init({ module: response }) {
+export async function init({ module: response, keys = {} }) {
   const module = await WebAssembly.compileStreaming(response);
   const imports = { swiftweb: host, wasi_snapshot_preview1: supplyMissing(module, operatingSystem(() => app.memory)) };
   app = (await WebAssembly.instantiate(module, imports)).exports;
@@ -221,10 +307,14 @@ export async function init({ module: response }) {
 
   document.body.append(ruler);
   const style = document.createElement("style");
-  style.textContent = "[data-row]:active { filter: brightness(.88); } #app :focus:not(:focus-visible) { outline: none; }";
+  style.textContent = "@keyframes turn { to { transform: rotate(1turn); } } [data-spinner] { animation: turn .9s linear infinite; }"
+    + " [data-row]:active { filter: brightness(.88); } #app { user-select: none; -webkit-user-select: none; } #app :focus:not(:focus-visible) { outline: none; }";
   document.head.append(style);
   container.addEventListener("click", tap);
   container.addEventListener("keydown", tap);
+  listenToKeys(keys, container);
+  for (const type of Object.keys(PHASE)) container.addEventListener(type, touch);
+  document.addEventListener("visibilitychange", () => app.swiftweb_active(document.hidden ? 0 : 1));
 
   app._initialize();
   (app.__main_argc_argv ?? app.main)(0, 0);
@@ -232,7 +322,7 @@ export async function init({ module: response }) {
   const options = new URLSearchParams(location.search);
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const resize = () => app.swiftweb_resize(container.clientWidth, container.clientHeight,
-    Number(options.get("top")) || 0, Number(options.get("bottom")) || 0, dark.matches ? 1 : 0);
+    Number(options.get("top")) || 0, Number(options.get("bottom")) || 0, Number(options.get("side")) || 0, dark.matches ? 1 : 0);
   new ResizeObserver(resize).observe(container);
   dark.addEventListener("change", resize);
   resize();

@@ -61,7 +61,8 @@ def build(app):
     files = {path.name: path for path in (stage.ENGINE / "web").glob("*.js")}
     files |= {wasm.name: wasm, "strings.json": package / "strings.json"}
     target = DIST / f"{app.id}.swiftweb"
-    info = bundle.write(files, target, {"id": app.id, "name": app.name, "credit": app.credit, "link": app.link})
+    info = bundle.write(files, target, {
+        "id": app.id, "name": app.name, "credit": app.credit, "link": app.link, "orientation": app.orientation, "keys": app.keys})
     print(f"Built {target} in {time.monotonic() - started:.0f}s: "
           f"{target.stat().st_size / 1e6:.1f} MB to download, {info['wasmBytes'] / 1e6:.1f} MB unpacked")
 

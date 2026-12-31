@@ -17,6 +17,8 @@ enum Host {
   }
 
   static func commit(_ screen: String) { withBytes(screen) { host_commit($0, $1) } }
+  /// The next screen moves into place in this many seconds.
+  static func animate(_ seconds: Double) { host_animate(seconds) }
   static func schedule() { host_schedule() }
   static func log(_ message: String) { withBytes(message) { host_log($0, $1) } }
 

@@ -12,24 +12,6 @@ func makeButton<Label: View>(
   return [row]
 }
 
-public struct Button<Label: View>: View, Primitive {
-  private let action: @MainActor () -> Void
-  private let label: Label
-
-  public init(action: @escaping @MainActor () -> Void, @ViewBuilder label: () -> Label) {
-    (self.action, self.label) = (action, label())
-  }
-  public init(_ title: LocalizedStringKey, action: @escaping @MainActor () -> Void) where Label == Text {
-    (self.action, self.label) = (action, Text(title))
-  }
-
-  func makeNodes(_ context: Context) -> [Node] {
-    var context = context
-    context.environment.foreground = context.environment.isEnabled ? context.environment.tint ?? .accentColor : .tertiary
-    return makeButton(label, context, action)
-  }
-}
-
 public struct Label<Title: View, Icon: View>: View, Primitive {
   private let title: Title
   private let icon: Icon
@@ -40,6 +22,7 @@ public struct Label<Title: View, Icon: View>: View, Primitive {
   }
 
   func makeNodes(_ context: Context) -> [Node] {
+    if context.environment.isIconOnly { return [resolveOne(icon, context.inside("icon"))] }
     let isForm = context.environment.form.isForm
     var iconContext = context.inside("icon")
     if isForm {
@@ -102,7 +85,7 @@ private final class SwitchNode: Node {
 
   override func measure(_ proposal: Proposal) -> CGSize { CGSize(width: 61, height: 28) }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let isOn = isOn
     let flip: @MainActor () -> Void = { isOn.wrappedValue.toggle() }
     let action = environment.isEnabled ? flip : nil
@@ -201,7 +184,7 @@ private final class ArrowsNode: Node {
     super.init(id)
   }
   override func measure(_ proposal: Proposal) -> CGSize { CGSize(width: 12, height: 13) }
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     canvas.add(.path, id, CGRect(x: origin.x + 1.2, y: origin.y, width: 9, height: 13),
                css: "fill:none;\(css);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round", text: "M1 4.4L4.5 1L8 4.4M1 8.6L4.5 12L8 8.6")
   }
@@ -223,12 +206,12 @@ private final class MenuNode: WrapperNode {
 
   var menu: Menu?
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     canvas.add(.box, id, CGRect(origin: origin, size: size(proposal)), content: { child.place(at: origin, proposal, on: canvas) })
     if let menu { canvas.overlay = { self.draw(menu, on: canvas) } }
   }
 
-  private func draw(_ menu: Menu, on canvas: Canvas) {
+  private func draw(_ menu: Menu, on canvas: DrawingBoard) {
     canvas.add(.box, id + "/outside", canvas.screen, attributes: "data-dismiss=1\u{1D}aria-label=Close menu", action: { menu.choose(nil) })
 
     let offer = Proposal(Self.width - Self.textStart - 16, nil)
@@ -254,7 +237,7 @@ private final class MenuNode: WrapperNode {
     })
   }
 
-  private func draw(_ item: Node, in frame: CGRect, _ offer: Proposal, _ menu: Menu, on canvas: Canvas) {
+  private func draw(_ item: Node, in frame: CGRect, _ offer: Proposal, _ menu: Menu, on canvas: DrawingBoard) {
     let isSelected = item.traits.tag == menu.selected
     let color = Color.primary.css(in: menu.environment)
     canvas.add(.box, item.id + "/item", frame, attributes: "role=menuitemradio\u{1D}aria-checked=\(isSelected)", action: { menu.choose(item.traits.tag) }, content: {

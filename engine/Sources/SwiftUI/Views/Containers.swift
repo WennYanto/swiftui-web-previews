@@ -82,7 +82,7 @@ final class ScrollNode: WrapperNode {
     return CGSize(width: proposal.width ?? content.width, height: proposal.height ?? content.height)
   }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let frame = CGRect(origin: origin, size: size(proposal))
     let content = child.size(offer(frame.size))
     // Under the bars, content scrolls through but starts below them.

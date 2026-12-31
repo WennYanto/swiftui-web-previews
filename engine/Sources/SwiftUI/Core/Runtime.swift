@@ -13,6 +13,9 @@ final class Runtime {
   private var screen = CGRect.zero
   private var safeArea = CGRect.zero
   private var isDark = false
+  private var phase = ScenePhase.active
+  /// Set by `withAnimation`, for the next screen only.
+  var animation: Animation?
 
   private var isUpdating = false
   private var needsUpdate = false
@@ -44,6 +47,13 @@ final class Runtime {
     setNeedsUpdate()
   }
 
+  func setPhase(_ phase: ScenePhase) {
+    self.phase = phase
+    setNeedsUpdate()
+  }
+
+  func touch(_ number: Int, _ touch: _Touch) { touches[number]?(touch) }
+
   func tap(_ action: Int) {
     if actions.indices.contains(action) { actions[action]() }
   }
@@ -59,15 +69,20 @@ final class Runtime {
   func update() {
     guard let root, needsUpdate, screen.width > 0 else { return }
     isUpdating = true
-    var node: Node?
+    var board: DrawingBoard?
     for round in 1...Self.mostRounds where needsUpdate {
       needsUpdate = false
-      node = resolveAll(root)
+      let node = resolveAll(root)
       callLifecycle()
+      if !needsUpdate { board = draw(node) }
       if round == Self.mostRounds && needsUpdate { Host.log("The views keep changing their own state.") }
     }
     isUpdating = false
-    if let node { draw(node) }
+    if let board {
+      Host.animate(animation?.seconds ?? 0)
+      animation = nil
+      board.commit()
+    }
     if needsUpdate { Host.schedule() }
   }
 
@@ -78,6 +93,7 @@ final class Runtime {
     changes = []
     var context = Context(path: "")
     context.environment.colorScheme = isDark ? .dark : .light
+    context.environment.scenePhase = phase
 
     let node = withObservationTracking {
       root(context)
@@ -98,13 +114,13 @@ final class Runtime {
     for change in changes { change() }
   }
 
-  private func draw(_ node: Node) {
-    let canvas = Canvas(screen: screen, safeArea: safeArea, isDark: isDark)
+  private func draw(_ node: Node) -> DrawingBoard {
+    let canvas = DrawingBoard(screen: screen, safeArea: safeArea, isDark: isDark)
     let offer = Proposal(safeArea.size)
     node.place(at: Alignment.center.place(node.size(offer), in: safeArea), offer, on: canvas)
     canvas.overlay?()
     actions = canvas.actions
-    canvas.commit()
+    return canvas
   }
 
   // MARK: - What views keep
@@ -115,6 +131,17 @@ final class Runtime {
     let box = StateBox(initial())
     state[key] = box
     return box
+  }
+
+  // A touch can outlast many updates, so every view that wants touches keeps its number.
+  private var touchNumbers: [String: Int] = [:]
+  private var touches: [Int: @MainActor (_Touch) -> Void] = [:]
+
+  func watchTouches(_ id: String, _ action: @escaping @MainActor (_Touch) -> Void) -> Int {
+    let number = touchNumbers[id] ?? touchNumbers.count
+    touchNumbers[id] = number
+    touches[number] = action
+    return number
   }
 
   /// The picker whose menu is open, by its path.
@@ -147,13 +174,23 @@ func render() { MainActor.assumeIsolated { Runtime.shared.update() } }
 func tap(_ action: Int32) { MainActor.assumeIsolated { Runtime.shared.tap(Int(action)) } }
 
 @_expose(wasm, "swiftweb_resize") @_cdecl("swiftweb_resize")
-func resize(_ width: Double, _ height: Double, _ top: Double, _ bottom: Double, _ isDark: Int32) {
+func resize(_ width: Double, _ height: Double, _ top: Double, _ bottom: Double, _ side: Double, _ isDark: Int32) {
   MainActor.assumeIsolated {
     Runtime.shared.resize(
-      to: CGSize(width: width, height: height), insets: EdgeInsets(top: top, bottom: bottom), isDark: isDark != 0
+      to: CGSize(width: width, height: height), insets: EdgeInsets(top: top, leading: side, bottom: bottom, trailing: side), isDark: isDark != 0
     )
   }
 }
+
+@_expose(wasm, "swiftweb_touch") @_cdecl("swiftweb_touch")
+func touch(_ number: Int32, _ phase: Int32, _ x: Double, _ y: Double) {
+  MainActor.assumeIsolated {
+    Runtime.shared.touch(Int(number), _Touch(phase: .init(rawValue: phase) ?? .cancelled, location: CGPoint(x: x, y: y)))
+  }
+}
+
+@_expose(wasm, "swiftweb_active") @_cdecl("swiftweb_active")
+func setActive(_ isActive: Int32) { MainActor.assumeIsolated { Runtime.shared.setPhase(isActive != 0 ? .active : .background) } }
 
 // MARK: - App
 
@@ -166,6 +203,7 @@ public protocol App {
 
 extension App {
   public static func main() {
+    PageExecutors.start()
     // Only the main actor ever uses it, which the compiler can't see through the protocol.
     nonisolated(unsafe) let app = Self()
     Runtime.shared.start { context in

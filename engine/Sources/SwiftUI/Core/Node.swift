@@ -28,9 +28,12 @@ struct Traits {
   /// Where the line under a form row starts: at the text of a label, not at its icon.
   var separatorInset = 0.0
   var rowBackground: Node?
+  var gridColumn: HorizontalAlignment?
+  /// Of views that overlap, the one with the highest number is in front.
+  var zIndex = 0.0
 }
 
-/// One box of the layout. Views become nodes, and nodes draw themselves on a `Canvas`.
+/// One box of the layout. Views become nodes, and nodes draw themselves on a `DrawingBoard`.
 ///
 /// Layout works as in SwiftUI: a parent proposes a size, the child answers with the size it takes,
 /// and the parent decides where the child goes.
@@ -58,7 +61,7 @@ public class Node {
   var spokenText: String { "" }
 
   func measure(_ proposal: Proposal) -> CGSize { .zero }
-  func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {}
+  func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {}
 }
 
 /// A node around one other node. By default it changes nothing.
@@ -75,7 +78,7 @@ class WrapperNode: Node {
 
   override var spokenText: String { child.spokenText }
   override func measure(_ proposal: Proposal) -> CGSize { child.size(proposal) }
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     child.place(at: origin, proposal, on: canvas)
   }
 }
@@ -151,7 +154,7 @@ final class StackNode: Node {
     return size
   }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let own = size(proposal)
     // Without a height of its own, a row gives every child the height of the tallest. Columns likewise.
     var proposal = proposal
@@ -207,9 +210,9 @@ final class OverlapNode: Node {
     }
   }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let own = CGRect(origin: origin, size: size(proposal))
-    for child in children {
+    for (_, child) in children.enumerated().sorted(by: { ($0.element.traits.zIndex, $0.offset) < ($1.element.traits.zIndex, $1.offset) }) {
       let offer = Proposal(own.size)
       child.place(at: alignment.place(child.size(offer), in: own), offer, on: canvas)
     }

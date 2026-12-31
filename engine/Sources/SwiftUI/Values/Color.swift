@@ -114,7 +114,19 @@ final class FillNode: Node {
   override func measure(_ proposal: Proposal) -> CGSize {
     CGSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
   }
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     canvas.add(.box, id, canvas.extend(CGRect(origin: origin, size: size(proposal))), css: "background:\(css)")
+  }
+}
+
+public struct LinearGradient: View, Primitive {
+  private let colors: [Color]
+  private let start, end: UnitPoint
+  public init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) { (self.colors, start, end) = (colors, startPoint, endPoint) }
+  func makeNodes(_ context: Context) -> [Node] {
+    let colors = colors.map { $0.css(in: context.environment) }.joined(separator: ",")
+    // Corner to corner in a box that isn't square, CSS and SwiftUI differ a little.
+    let angle = atan2(end.x - start.x, start.y - end.y)
+    return [FillNode(context.path, "linear-gradient(\(angle)rad,\(colors))")]
   }
 }

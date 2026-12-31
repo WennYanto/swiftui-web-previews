@@ -11,16 +11,20 @@ export function start(file) {
     log: (at, length) => console.error(read(at, length)),
     translate: () => -1,
     schedule() {},
+    animate() {},
+    wake: (milliseconds) => { setTimeout(() => { app.swiftweb_run_tasks(); app.swiftweb_render(); }, milliseconds); },
     measure_text(text, length, _css, _cssLength, _maxWidth, result) {
       new Float64Array(app.memory.buffer, result, 2).set([read(text, length).length * 10, 1]);
     },
   };
+  // Without a page there are no 3D scenes and no sound.
+  for (const { module: from, name } of WebAssembly.Module.imports(module)) if (from === "swiftweb") swiftweb[name] ??= () => {};
   app = new WebAssembly.Instance(module, {
     swiftweb, wasi_snapshot_preview1: supplyMissing(module, operatingSystem(() => app.memory)),
   }).exports;
   app._initialize();
   app.__main_argc_argv(0, 0);
-  app.swiftweb_resize(400, 800, 0, 0, 0);
+  app.swiftweb_resize(400, 800, 0, 0, 0, 0);
   app.swiftweb_render();
 
   /** The boxes on the screen, back to front, with frames relative to the screen. */
@@ -38,5 +42,11 @@ export function start(file) {
     return all;
   };
   const tap = (box) => { app.swiftweb_tap(box.action); app.swiftweb_render(); };
-  return { boxes, tap };
+  /** A finger that goes down on a box, moves through these places in it, and lifts at the last one. */
+  const drag = (box, ...places) => {
+    const send = (phase, [x, y]) => { app.swiftweb_touch(Number(box.attributes["data-touch"]), phase, x, y); app.swiftweb_render(); };
+    places.forEach((place, index) => send(index ? 1 : 0, place));
+    return () => send(2, places.at(-1));
+  };
+  return { boxes, tap, drag };
 }

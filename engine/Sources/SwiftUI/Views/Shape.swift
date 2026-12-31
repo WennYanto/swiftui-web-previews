@@ -19,6 +19,12 @@ public struct Path: Equatable, Sendable {
   public mutating func addRect(_ rect: CGRect) {
     svg += "M\(rect.minX) \(rect.minY)H\(rect.maxX)V\(rect.maxY)H\(rect.minX)Z"
   }
+  public init(roundedRect rect: CGRect, cornerRadius: CGFloat) { addCorners(rect, cornerRadius, cornerRadius) }
+  public init(ellipseIn rect: CGRect) { addEllipse(in: rect) }
+  public mutating func addLines(_ points: [CGPoint]) {
+    for (index, point) in points.enumerated() { index == 0 ? move(to: point) : addLine(to: point) }
+  }
+
   public mutating func addEllipse(in rect: CGRect) {
     addCorners(rect, rect.width / 2, rect.height / 2)
   }
@@ -42,18 +48,32 @@ public protocol InsettableShape: Shape {
 
 extension Shape {
   /// A shape without a style takes the foreground color.
-  public var body: some View { ShapeView(shape: self, style: nil as Color?) }
+  public var body: some View { _ShapeView(shape: self, style: nil as Color?) }
 
-  public func fill<S: ShapeStyle>(_ style: S) -> some View { ShapeView(shape: self, style: style) }
+  public func fill<S: ShapeStyle>(_ style: S) -> _ShapeView<Self, S> { _ShapeView(shape: self, style: style) }
   public func stroke<S: ShapeStyle>(_ style: S, lineWidth: CGFloat = 1) -> some View {
-    ShapeView(shape: self, style: style, lineWidth: lineWidth)
+    _ShapeView(shape: self, style: style, lineWidth: lineWidth)
+  }
+}
+
+extension Shape where Self == RoundedRectangle {
+  public static func rect(cornerRadius: CGFloat) -> Self { RoundedRectangle(cornerRadius: cornerRadius) }
+}
+extension Shape where Self == Rectangle { public static var rect: Self { Rectangle() } }
+extension Shape where Self == Capsule { public static var capsule: Self { Capsule() } }
+extension Shape where Self == Circle { public static var circle: Self { Circle() } }
+
+extension _ShapeView where S: InsettableShape {
+  /// A border on top of the filled shape.
+  public func strokeBorder<T: ShapeStyle>(_ style: T, lineWidth: CGFloat = 1) -> some View {
+    overlay { shape.strokeBorder(style, lineWidth: lineWidth) }
   }
 }
 
 extension InsettableShape {
   /// Draws a border that stays inside the shape.
   public func strokeBorder<S: ShapeStyle>(_ style: S, lineWidth: CGFloat = 1) -> some View {
-    ShapeView(shape: inset(by: lineWidth / 2), style: style, lineWidth: lineWidth)
+    _ShapeView(shape: inset(by: lineWidth / 2), style: style, lineWidth: lineWidth)
   }
 }
 
@@ -113,7 +133,7 @@ public struct Circle: InsettableShape {
   }
 }
 
-struct ShapeView<S: Shape, Style: ShapeStyle>: View, Primitive {
+public struct _ShapeView<S: Shape, Style: ShapeStyle>: View, Primitive {
   let shape: S
   let style: Style?
   var lineWidth: Double?
@@ -140,7 +160,7 @@ final class ShapeNode: Node {
     let side = min(proposal.width ?? proposal.height ?? 10, proposal.height ?? proposal.width ?? 10)
     return CGSize(width: side, height: side)
   }
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let size = size(proposal)
     canvas.add(.path, id, CGRect(origin: origin, size: size), css: css, text: shape.path(in: CGRect(origin: .zero, size: size)).svg)
   }

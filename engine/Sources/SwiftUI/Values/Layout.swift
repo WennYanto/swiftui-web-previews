@@ -1,40 +1,3 @@
-// The wasm SDK has these in Foundation only, which would add about 10 MB to every download.
-public typealias CGFloat = Double
-
-public struct CGPoint: Equatable, Hashable, Sendable {
-  public var x, y: Double
-  public init(x: Double = 0, y: Double = 0) { (self.x, self.y) = (x, y) }
-  public static let zero = CGPoint()
-}
-
-public struct CGSize: Equatable, Hashable, Sendable {
-  public var width, height: Double
-  public init(width: Double = 0, height: Double = 0) { (self.width, self.height) = (width, height) }
-  public static let zero = CGSize()
-}
-
-public struct CGRect: Equatable, Hashable, Sendable {
-  public var origin: CGPoint
-  public var size: CGSize
-  public init(origin: CGPoint = .zero, size: CGSize = .zero) { (self.origin, self.size) = (origin, size) }
-  public static let zero = CGRect()
-  public init(x: Double, y: Double, width: Double, height: Double) {
-    self.init(origin: CGPoint(x: x, y: y), size: CGSize(width: width, height: height))
-  }
-
-  public var width: Double { size.width }
-  public var height: Double { size.height }
-  public var minX: Double { origin.x }
-  public var minY: Double { origin.y }
-  public var midX: Double { origin.x + size.width / 2 }
-  public var midY: Double { origin.y + size.height / 2 }
-  public var maxX: Double { origin.x + size.width }
-  public var maxY: Double { origin.y + size.height }
-  public func insetBy(dx: Double, dy: Double) -> CGRect {
-    CGRect(x: minX + dx, y: minY + dy, width: max(0, width - 2 * dx), height: max(0, height - 2 * dy))
-  }
-}
-
 public struct EdgeInsets: Equatable, Sendable {
   public var top, leading, bottom, trailing: Double
   public init(top: Double = 0, leading: Double = 0, bottom: Double = 0, trailing: Double = 0) {
@@ -95,4 +58,25 @@ public struct Alignment: Equatable, Sendable {
       y: outer.minY + (outer.height - inner.height) * vertical.rawValue
     )
   }
+}
+
+public struct UnitPoint: Hashable, Sendable {
+  public var x, y: Double
+  public init(x: Double, y: Double) { (self.x, self.y) = (x, y) }
+  public static let center = UnitPoint(x: 0.5, y: 0.5)
+  public static let leading = UnitPoint(x: 0, y: 0.5)
+  public static let trailing = UnitPoint(x: 1, y: 0.5)
+  public static let top = UnitPoint(x: 0.5, y: 0)
+  public static let bottom = UnitPoint(x: 0.5, y: 1)
+  public static let topLeading = UnitPoint(x: 0, y: 0)
+  public static let topTrailing = UnitPoint(x: 1, y: 0)
+  public static let bottomLeading = UnitPoint(x: 0, y: 1)
+  public static let bottomTrailing = UnitPoint(x: 1, y: 1)
+}
+
+public struct Angle: Hashable, Sendable {
+  public var radians: Double
+  public var degrees: Double { radians * 180 / .pi }
+  public static func radians(_ value: Double) -> Angle { Angle(radians: value) }
+  public static func degrees(_ value: Double) -> Angle { Angle(radians: value * .pi / 180) }
 }

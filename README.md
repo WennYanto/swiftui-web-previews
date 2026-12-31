@@ -47,27 +47,40 @@ git push origin main && git subtree push --prefix site origin gh-pages
 
 ## The engine
 
-An app's code is compiled unchanged against a module called `SwiftUI`, which is ours. For each update:
+An app's code is compiled against a module called `SwiftUI`, which is ours. The code stays as it is, except where an app's entry in
+`previews.json` lists `edits`: `Int` has 32 bits here, so arithmetic that needs 64 has to say so. For each update:
 
 1. `Core/View.swift` asks views for their `body` until only primitive views are left, and turns those into nodes.
    `Core/State.swift` keeps `@State` and the like, by each view's place in the tree.
 2. `Core/Node.swift` lays the nodes out as SwiftUI does: the parent proposes a size, the child chooses one.
-3. `Core/Canvas.swift` sends the page a flat list of boxes. `web/index.js` changes only the elements that differ.
+3. `Core/DrawingBoard.swift` sends the page a flat list of boxes. `web/index.js` changes only the elements that differ.
 
-`Core/Runtime.swift` drives this and calls `onAppear` and `onChange`. The browser itself measures and draws text, scrolls,
+`Core/Tasks.swift` runs Swift's tasks between the page's events. `Core/Runtime.swift` drives this and calls `onAppear` and `onChange`. The browser itself measures and draws text, scrolls,
 and applies shadows and corners. The functions that cross between Swift and the page are in `Sources/CHost/include/CHost.h`.
 
-**Supported so far:** `Text`, `Label`, `Image(systemName:)`, `Button`, `Toggle`, `Picker` as a menu, shapes, `Color`, stacks,
-`Spacer`, `ForEach`, `Group`, `ScrollView`, `Form` with `Section`, `NavigationStack` with `NavigationLink(destination:)` and
-inline titles; the common size, layer, style and event modifiers; `@State`, `@Binding`, `@Bindable`, `@Observable`,
-`@Environment` and `@AppStorage`, which is kept in memory only. Anything else is a compile error that names what is missing.
+Other modules that apps import are ours too. Each has only what the apps here use:
 
-**Not yet:** text fields, sliders, `List`, sheets, large titles, `NavigationPath`, `withAnimation`, gestures other than taps,
-images and fonts from the app, `Task`, networking, Combine (the module is empty). `import Foundation` gives
-`FoundationEssentials`.
+| Module | What it does |
+|---|---|
+| `SmallFoundation` | Replaces `import Foundation`: `FoundationEssentials`, geometry and `String(format:)` |
+| `UIKit`, `Metal` | A few types that SwiftUI apps touch |
+| `RealityKit` | Entities, meshes, materials and lights. `web/scene.js` draws them with WebGL 2 |
+| `AVFoundation` | `AVAudioEngine` with source nodes. `web/audio.js` plays the samples |
+| `ComposableArchitecture` | Reducers, stores, effects, `@Shared`, dependencies and alerts, with the interface of the library of that name |
+
+`Macros/Macros.swift` has the macros, such as `@Reducer`. They are built with the SwiftSyntax that comes with the toolchain.
+
+**Supported so far:** `Text`, `Label`, `Image(systemName:)`, `Button` with styles, `Toggle`, `Slider`, `ProgressView`, `Picker`
+as a menu, alerts, shapes, `Color`, `LinearGradient`, `Canvas`, stacks, `Grid`, `GeometryReader`, `Spacer`, `ForEach`, `Group`, `ScrollView`, `Form` with `Section`, `NavigationStack` with `NavigationLink(destination:)` and
+inline titles; the common size, layer, style and event modifiers; `@State`, `@Binding`, `@Bindable`, `@Observable`,
+`@Environment`, `@GestureState`, `DragGesture`, `withAnimation`, `Task`, and `@AppStorage`, which is kept in memory only. Anything else is a compile error that names what is missing.
+
+**Not yet:** text fields, `List`, sheets, large titles, `NavigationPath`, gestures other than taps and drags, images and fonts
+from the app, networking, Combine (the module is empty).
 
 **Differences from iOS:** symbols are our own drawings, because Apple's may not be used on other platforms, and there are only
-a few. San Francisco appears only on Apple devices. Menus look alike but were not measured, and iOS 26's glass is only hinted at.
+a few. San Francisco appears only on Apple devices, and its rounded design only in Safari. Menus look alike but were not measured, and iOS 26's glass is only hinted at.
+3D light is fitted to pictures from the iOS simulator; its colors are within a few shades.
 
 ## Tests
 
@@ -78,4 +91,4 @@ node --test "tests/*.test.mjs"        # opening uploads
 
 `tests/test_layout.py` builds the views in `tests/layout/shared` twice, with Apple's SwiftUI and with ours, and compares the
 frame of every view. Add a case there for each layout rule the engine gains.
-`tests/test_controls.py` taps through a small app and checks what the screen shows.
+`tests/test_controls.py` taps and drags in a small app and checks what the screen shows.

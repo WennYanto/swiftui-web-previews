@@ -17,7 +17,10 @@ public final class CIColor: Sendable {
 }
 
 /// Custom fonts can't be saved or loaded yet: the archiver below always fails, which apps handle.
-public final class UIFont: Sendable {}
+public final class UIFont: Sendable {
+  let font: Font
+  init(_ font: Font) { self.font = font }
+}
 
 public struct UnsupportedError: Error {
   let feature: String

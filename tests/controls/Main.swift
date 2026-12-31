@@ -14,6 +14,7 @@ import SwiftUI
       NavigationStack {
         Form {
           NavigationLink(destination: Page()) { Text("Open") }
+          NavigationLink(destination: Game()) { Text("Play") }
           Toggle("Off limits", isOn: .constant(true)).disabled(true)
         }.navigationTitle("Home")
       }.environment(model)

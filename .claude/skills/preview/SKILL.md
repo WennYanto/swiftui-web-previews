@@ -17,7 +17,9 @@ The user wants this built by ourselves: don't add other projects' code or packag
 2. Add an entry to `previews.json`. Required: `id` (lowercase, dashes), `name`, `module` (a Swift identifier),
    `source` (relative to the project). Optional: `files` and `exclude` (patterns relative to `source`), `entry` (a folder
    in `apps/` with the `@main` file, when showing one screen), `strings` (the `.xcstrings` file), `swift` ("5" or "6"),
-   `isolation` ("MainActor", when the original target has that setting), `credit`, `link`.
+   `isolation` ("MainActor", when the original target has that setting), `approachable` (true, when it has "Approachable
+   Concurrency"), `orientation` ("landscape"), `keys` (what a keyboard does, for controls that need two fingers:
+   `engine/web/keys.js`), `edits` (code to replace in our copy; only for `Int` arithmetic that needs 64 bits), `credit`, `link`.
    `modules` lists the app's other modules, each before those that import it, with the same settings; `{}` is an empty one.
    Preferences and server data can be simple in-memory stand-ins in `apps/<id>/`: this is only a preview.
 3. `./preview.py build <id>` writes `dist/<id>.swiftweb`.
@@ -29,6 +31,7 @@ The user wants this built by ourselves: don't add other projects' code or packag
 - An error in the app's code usually names something the engine lacks. Add it to `engine/`, behaving as Apple's does, and add
   a case to `tests/layout/shared/Cases.swift` if it affects layout. If it is large, tell the user first.
 - "the engine doesn't have these modules yet": leave out files the screen can do without, or say it can't run here.
+- It builds, but stops with "unreachable": often an `Int` that overflows, because it has 32 bits here. Use `edits`.
 - Never edit the original project or `.work/` to get past an error.
 
 ## Publish or remove

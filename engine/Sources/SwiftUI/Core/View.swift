@@ -1,4 +1,4 @@
-@_exported import FoundationEssentials
+@_exported import SmallFoundation
 @_exported import Observation
 
 @MainActor @preconcurrency

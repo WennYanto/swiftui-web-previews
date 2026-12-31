@@ -20,6 +20,7 @@ public struct Font: Hashable, Sendable {
   var size: Double
   var weight = Weight.regular
   var design = Design.default
+  var hasEqualDigits = false
   /// From one line to the next. Without it, lines are as close as the font allows.
   var leading: Double?
 
@@ -58,7 +59,7 @@ public struct Font: Hashable, Sendable {
     case .rounded: "ui-rounded,-apple-system,system-ui,sans-serif"
     case .serif: "ui-serif,serif"
     }
-    return "font:\(weight.css) \(size)px/\(leading ?? lineHeight)px \(family)"
+    return "font:\(weight.css) \(size)px/\(leading ?? lineHeight)px \(family)" + (hasEqualDigits ? ";font-variant-numeric:tabular-nums" : "")
   }
 }
 
@@ -99,9 +100,11 @@ public struct Text: View, Primitive, Equatable, Sendable {
     let environment = context.environment
     var font = ownFont ?? environment.font ?? .body
     if let weight = ownWeight ?? environment.fontWeight { font.weight = weight }
+    if font.design == .default, let design = environment.fontDesign { font.design = design }
+    font.hasEqualDigits = environment.hasEqualDigits
     let color = ownColor ?? environment.foreground ?? .primary
     return [TextNode(context.path, text, font, color: color.css(in: environment), limit: environment.lineLimit,
-                     alignment: environment.multilineTextAlignment)]
+                     alignment: environment.multilineTextAlignment, leastScale: environment.minimumScaleFactor)]
   }
 }
 
@@ -114,26 +117,44 @@ final class TextNode: Node {
   private let color: String
   private let limit: Int?
   private let alignment: TextAlignment
+  /// The text may shrink to this share of its size to fit on its lines.
+  private let leastScale: Double
 
-  init(_ id: String, _ text: String, _ font: Font, color: String, limit: Int? = nil, alignment: TextAlignment = .leading) {
+  init(_ id: String, _ text: String, _ font: Font, color: String, limit: Int? = nil, alignment: TextAlignment = .leading, leastScale: Double = 1) {
+    self.leastScale = leastScale
     (self.text, self.font, self.color, self.limit, self.alignment) = (text, font, color, limit, alignment)
     super.init(id)
   }
 
   override var spokenText: String { text }
 
-  override func measure(_ proposal: Proposal) -> CGSize {
-    let maxWidth = limit == 1 ? .infinity : proposal.width ?? .infinity
+  private func fittingFont(_ proposal: Proposal) -> Font {
+    guard leastScale < 1, limit == 1, let room = proposal.width else { return font }
+    let width = measure(font, .infinity).width
+    guard width > room, room > 0 else { return font }
+    var smaller = font
+    smaller.size *= max(leastScale, room / width * 0.995)
+    return smaller
+  }
+
+  private func measure(_ font: Font, _ maxWidth: Double) -> (width: Double, lines: Int) {
     let key = "\(font.css)|\(maxWidth)|\(text)"
     let result = Self.known[key] ?? Host.measure(text, css: font.css, maxWidth: maxWidth)
     Self.known[key] = result
+    return result
+  }
+
+  override func measure(_ proposal: Proposal) -> CGSize {
+    let maxWidth = limit == 1 ? .infinity : proposal.width ?? .infinity
+    let font = fittingFont(proposal)
+    let result = measure(font, maxWidth)
     // Rounded up to a pixel, like the height of a line.
     let width = min((result.width * 3).rounded(.up) / 3, proposal.width.map { max($0, 0) } ?? .infinity)
     return CGSize(width: width, height: font.height(lines: min(result.lines, limit ?? .max)))
   }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
-    var css = "\(font.css);color:\(color)"
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
+    var css = "\(fittingFont(proposal).css);color:\(color)"
     switch alignment {
     case .leading: break
     case .center: css += ";text-align:center"

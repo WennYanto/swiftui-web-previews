@@ -4,7 +4,7 @@
 /// kind, x, y, width, height, CSS, content, number of the tap action (-1 for none), attributes.
 /// Fields end with U+001F, records with U+001E, and attributes with U+001D.
 @MainActor
-final class Canvas {
+final class DrawingBoard {
   enum Kind: String {
     case box, text, path, scroll
   }
@@ -30,9 +30,11 @@ final class Canvas {
   /// Adds a box. Boxes that `content` adds go inside it.
   func add(
     _ kind: Kind, _ id: String, _ frame: CGRect, css: String = "", text: String = "", attributes: String = "",
-    action: (@MainActor () -> Void)? = nil, content: () -> Void = {}
+    touch: (@MainActor (_Touch) -> Void)? = nil, action: (@MainActor () -> Void)? = nil, content: () -> Void = {}
   ) {
     if let action { actions.append(action) }
+    var attributes = attributes
+    if let touch { attributes += (attributes.isEmpty ? "" : "\u{1D}") + "data-touch=\(Runtime.shared.watchTouches(id, touch))" }
     let fields = [
       id, "\(parent)", kind.rawValue,
       "\(frame.minX - parentOrigin.x)", "\(frame.minY - parentOrigin.y)", "\(frame.width)", "\(frame.height)",

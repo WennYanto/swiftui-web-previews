@@ -84,6 +84,47 @@
       "isolation": "MainActor",
       "credit": "Thomas Ricouard (AGPL-3.0)",
       "link": "https://github.com/WennYanto/swiftui-web-previews/tree/main/apps/icecubes-settings"
+    },
+    {
+      "id": "bus-driver",
+      "name": "Bus Driver",
+      "module": "BusDriver",
+      "source": "../BusDriverIOS/BusDriverIOS",
+      "exclude": [
+        "Clients/GameStore.swift",
+        "PreviewSupport/*"
+      ],
+      "entry": "apps/bus-driver",
+      "modules": {
+        "GameCore": {
+          "source": "../BusDriverIOS/BusDriverKit/Sources/GameCore",
+          "swift": "6",
+          "edits": {
+            "seed = seed * 16807 % 2_147_483_647": "seed = Int(Int64(seed) * 16807 % 2_147_483_647)"
+          }
+        }
+      },
+      "swift": "6",
+      "approachable": true,
+      "orientation": "landscape",
+      "keys": {
+        "ArrowUp": {
+          "press": "Gas"
+        },
+        "ArrowDown": {
+          "press": "Brake"
+        },
+        "ArrowLeft": {
+          "turn": "Steering wheel",
+          "degrees": -100
+        },
+        "ArrowRight": {
+          "turn": "Steering wheel",
+          "degrees": 100
+        }
+      },
+      "credit": "WennYanto",
+      "link": "https://github.com/WennYanto/ios-bus-simulator-game"
     }
   ]
 }

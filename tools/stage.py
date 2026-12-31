@@ -14,16 +14,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / "engine"
+MACROS = ROOT / ".work/libEngineMacros.dylib"      # made by swift_build.py
 SKIPPED_FOLDERS = {".git", ".build", "DerivedData", "Pods", "Preview Content", "xcuserdata"}
 
-# Modules that come with Swift itself. Foundation is read as FoundationEssentials: all of it would add about
-# 10 MB to every download, and its CGFloat and CGPoint would clash with the engine's.
-SDK_MODULES = {"Swift", "Observation", "Synchronization", "RegexBuilder", "_Concurrency", "FoundationEssentials"}
+# Modules that come with Swift itself. Foundation is read as the engine's SmallFoundation: all of it would add
+# about 10 MB to every download.
+SDK_MODULES = {"Swift", "Observation", "Synchronization", "RegexBuilder", "_Concurrency"}
 
 IMPORT = re.compile(
     r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|package|internal|fileprivate|private)\s+)?"
     r"import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(\w+)", re.M)
 FOUNDATION = re.compile(r"^(\s*(?:\w+\s+)?import\s+)Foundation\b(?!\.)", re.M)
+PREVIEW = re.compile(r"^#Preview\b.*?^\}\n?", re.M | re.S)      # they are for Xcode
 CONDITION = re.compile(r"^[ \t]*#(?:if|elseif)\b.*$", re.M)
 
 
@@ -38,8 +40,10 @@ class Module:
     files: list = field(default_factory=list)     # patterns relative to `source`; empty means every Swift file
     exclude: list = field(default_factory=list)   # patterns to leave out
     entry: Path = None                            # our own files: a stand-in, or the @main file for one screen of an app
+    edits: dict = field(default_factory=dict)     # code to replace in our copy, for example where `Int` needs 64 bits
     swift: str = "5"
     isolation: str = ""                           # "MainActor" when the original target has that setting
+    approachable: bool = False                    # the original target has "Approachable Concurrency" on
 
 
 @dataclass
@@ -49,6 +53,8 @@ class App(Module):
     module: str = ""                              # a Swift identifier
     modules: dict = field(default_factory=dict)   # the app's other modules, each before those that import it
     strings: Path = None                          # the app's .xcstrings file
+    orientation: str = "portrait"                 # how the phone is held: "portrait" or "landscape"
+    keys: dict = field(default_factory=dict)      # what keys on a keyboard do; see engine/web/keys.js
     credit: str = ""
     link: str = ""
 
@@ -81,8 +87,8 @@ def source_files(module: Module):
 
 
 def read_as_ios(code: str) -> str:
-    """Makes `#if os(iOS)` true, which the compiler says is WASI, and imports the small Foundation."""
-    code = FOUNDATION.sub(r"\1FoundationEssentials", code)
+    """Makes `#if os(iOS)` true, which the compiler says is WASI, imports the small Foundation, and drops Xcode's previews."""
+    code = PREVIEW.sub("", FOUNDATION.sub(r"\1SmallFoundation", code))
     return CONDITION.sub(lambda line: re.sub(r"\bos\(\s*iOS\s*\)", "true", line.group()), code)
 
 
@@ -100,6 +106,9 @@ def _target(kind: str, name: str, module: Module, uses: list, extra: str = "") -
     settings = [f".swiftLanguageMode(.v{module.swift})"]
     if module.isolation:
         settings.append(f".defaultIsolation({module.isolation}.self)")
+    if module.approachable:
+        settings += [f'.enableUpcomingFeature("{name}")' for name in ("NonisolatedNonsendingByDefault", "InferIsolatedConformances")]
+    settings.append(f'.unsafeFlags(["-load-plugin-library", {json.dumps(str(MACROS))}])')
     dependencies = [f'.product(name: "{product}", package: "engine")' for product in sorted(engine_modules())]
     dependencies += [f'"{other}"' for other in uses]
     return f"""    .{kind}(
@@ -147,14 +156,20 @@ def stage(app: App, package: Path) -> set:
     for name, module in {**app.modules, app.module: app}.items():
         folder = package / "Sources" / name
         files = list(source_files(module))
+        edits = dict(module.edits)
         if not files:
             code[folder / "Empty.swift"] = "// Nothing from this module is needed. It exists so that files that import it compile.\n"
         for path, relative in files:
-            text = read_as_ios(path.read_text())
+            text = path.read_text()
+            for old in [old for old in edits if old in text]:
+                text = text.replace(old, edits.pop(old))
+            text = read_as_ios(text)
             code[folder / relative] = text
             imports.update(IMPORT.findall(text))
             if re.search(r"^\s*@main\b", text, re.M):
                 entry_points.append(relative.as_posix())
+        if edits:
+            raise StageError(f"{name} no longer has the code to edit: {', '.join(edits)}")
 
     if len(entry_points) != 1:
         raise StageError(f"expected one @main entry point, found {len(entry_points)}: {entry_points}. "

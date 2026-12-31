@@ -108,7 +108,7 @@ final class SectionNode: Node {
     return CGSize(width: width, height: height)
   }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let width = proposal.width ?? 0
     let text = origin.x + 2 * Self.inset
     var y = origin.y
@@ -128,7 +128,7 @@ final class SectionNode: Node {
     footer?.place(at: CGPoint(x: text, y: y + Self.footerGap), textOffer(width), on: canvas)
   }
 
-  private func draw(_ row: Node, in frame: CGRect, _ offer: Proposal, isLast: Bool, on canvas: Canvas) {
+  private func draw(_ row: Node, in frame: CGRect, _ offer: Proposal, isLast: Bool, on canvas: DrawingBoard) {
     let left = frame.minX + Self.inset, right = frame.maxX - Self.inset
     let background = row.traits.rowBackground == nil ? "background:\(Color.groupedRow.css(in: environment))" : ""
     canvas.add(.box, row.id + "/row", frame, css: background, attributes: row.traits.rowAction == nil ? "" : "data-row=1",
@@ -172,7 +172,7 @@ final class FormNode: Node {
       $0 + gap(before: $1) + sections[$1].size(offer).height
     })
   }
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let offer = Proposal(proposal.width, nil)
     var y = origin.y
     for index in sections.indices {

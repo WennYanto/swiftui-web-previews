@@ -82,7 +82,7 @@ final class NavigationNode: Node {
     CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
   }
 
-  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
+  override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: DrawingBoard) {
     let frame = CGRect(origin: origin, size: size(proposal))
     for (index, page) in pages.enumerated() {
       let isTop = index == pages.count - 1
@@ -95,7 +95,7 @@ final class NavigationNode: Node {
     }
   }
 
-  private func draw(_ page: Page, in frame: CGRect, on canvas: Canvas) {
+  private func draw(_ page: Page, in frame: CGRect, on canvas: DrawingBoard) {
     let outer = canvas.safeArea
     let height = page.title == nil && page.back == nil ? 0 : Self.barHeight
     let area = CGRect(x: frame.minX, y: frame.minY + height, width: frame.width, height: frame.height - height)

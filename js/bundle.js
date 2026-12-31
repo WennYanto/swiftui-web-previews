@@ -1,7 +1,7 @@
 // Opens a `.swiftweb` file and checks that it is something the player can run.
 import { readZip } from "./zip.js";
 
-export const FORMAT = 1;
+const FORMAT = 2; // also in tools/bundle.py
 
 const TYPES = {
   js: "text/javascript", mjs: "text/javascript", wasm: "application/wasm", json: "application/json",
@@ -11,6 +11,11 @@ const TYPES = {
 
 export function contentType(name) {
   return TYPES[name.split(".").pop().toLowerCase()] ?? "application/octet-stream";
+}
+
+/** Throws when an app was built for another version of the player. */
+export function checkFormat(info) {
+  if (info.format !== FORMAT) throw new Error("This app was made by a different version of the tool. Build it again.");
 }
 
 /** Returns `{ info, entries }`, or throws an Error whose message can be shown to the user. */
@@ -28,7 +33,7 @@ export async function openBundle(buffer) {
 
   const text = new TextDecoder().decode(await entries.find((entry) => entry.name === "bundle.json").bytes());
   const info = JSON.parse(text);
-  if (info.format !== FORMAT) throw new Error("This file was made by a different version of the tool. Build it again.");
+  checkFormat(info);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(info.id ?? "")) throw new Error("The app's id is missing or invalid.");
   if (typeof info.name !== "string" || typeof info.version !== "string") throw new Error("The app's details are incomplete.");
   if (!names.has("index.js") || !names.has(info.wasm)) throw new Error("The app's code is missing from the file.");

@@ -1,4 +1,5 @@
 // The page: lists apps, takes uploads, and runs the chosen app in a phone.
+import { checkFormat } from "./bundle.js";
 import * as library from "./library.js";
 import { DEVICES, Phone } from "./phone.js";
 
@@ -11,16 +12,19 @@ let latestRequest = 0; // so a slow download can't replace a later choice
 // MARK: - Running an app
 
 function run(app) {
+  checkFormat(app); // it may have been uploaded long ago
   selected = app;
+  const device = DEVICES.find((d) => d.id === $("device").value);
   const url = library.runURL(app.key);
-  url.searchParams.set("platform", app.platform ?? "ios");
   $("full").href = url;
   $("full").hidden = false;
   url.searchParams.set("scheme", $("scheme").value);
+  url.searchParams.set("top", device.top);
+  url.searchParams.set("bottom", device.bottom);
   $("empty").hidden = true;
   $("restart").disabled = false;
   $("state").textContent = `Starting ${app.name}…`;
-  frame = phone.show(url.href, app.name, DEVICES.find((d) => d.id === $("device").value), $("scheme").value);
+  frame = phone.show(url.href, app.name, device, $("scheme").value);
 }
 
 function stop() {

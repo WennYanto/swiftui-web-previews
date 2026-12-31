@@ -33,6 +33,7 @@ li button { border: 0; background: none; color: inherit; font: inherit; cursor: 
 li .open { flex: 1; min-width: 0; padding: 8px 10px; text-align: left; }
 li .open:hover { background: var(--ground); }
 li small { display: block; color: var(--quiet); overflow-wrap: anywhere; }
+li .source { align-self: center; padding: 0 10px; font-size: 13px; }
 li .remove { padding: 0 10px; font-size: 13px; color: var(--quiet); }
 li.none { padding: 0; color: var(--quiet); font-size: 13px; }
 

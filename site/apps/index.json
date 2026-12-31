@@ -1,1 +1,13 @@
-{ "apps": [] }
+{
+  "apps": [
+    {
+      "id": "icecubes-themes",
+      "name": "Ice Cubes Themes",
+      "version": "8f5056febb7db764",
+      "credit": "Thomas Ricouard (AGPL-3.0)",
+      "link": "https://github.com/WennYanto/swiftui-web-previews/tree/main/apps/icecubes-themes",
+      "file": "icecubes-themes.swiftweb",
+      "bytes": 2932662
+    }
+  ]
+}

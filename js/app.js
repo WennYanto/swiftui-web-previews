@@ -95,6 +95,16 @@ function row(app, key, detail, onOpen, onRemove) {
   button.append(app.name, small);
   button.addEventListener("click", onOpen);
   item.append(button);
+  if (app.link?.startsWith("https://")) {
+    const source = document.createElement("a");
+    source.href = app.link;
+    source.target = "_blank";
+    source.rel = "noopener";
+    source.className = "source";
+    source.textContent = "Source";
+    source.setAttribute("aria-label", `Source of ${app.name}`);
+    item.append(source);
+  }
   if (onRemove) {
     const remove = document.createElement("button");
     remove.type = "button";

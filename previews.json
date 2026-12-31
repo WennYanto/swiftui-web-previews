@@ -17,6 +17,73 @@
       "isolation": "MainActor",
       "credit": "Thomas Ricouard (AGPL-3.0)",
       "link": "https://github.com/WennYanto/swiftui-web-previews/tree/main/apps/icecubes-themes"
+    },
+    {
+      "id": "icecubes-settings",
+      "name": "Ice Cubes Settings",
+      "module": "IceCubesSettings",
+      "source": "../IceCubesApp/IceCubesApp/App/Tabs/Settings",
+      "files": [
+        "HapticSettingsView.swift",
+        "SwipeActionsSettingsView.swift",
+        "ContentSettingsView.swift"
+      ],
+      "entry": "apps/icecubes-settings/Main",
+      "modules": {
+        "AppAccount": {},
+        "NetworkClient": {},
+        "NukeUI": {},
+        "UserNotifications": {},
+        "DesignSystem": {
+          "source": "../IceCubesApp/Packages/DesignSystem/Sources/DesignSystem",
+          "files": [
+            "Theme.swift",
+            "ColorSet.swift",
+            "Resources/Colors.swift",
+            "Views/ThemePreviewView.swift"
+          ],
+          "swift": "6",
+          "isolation": "MainActor"
+        },
+        "Models": {
+          "source": "../IceCubesApp/Packages/Models/Sources/Models",
+          "files": [
+            "ServerPreferences.swift"
+          ],
+          "entry": "apps/icecubes-settings/Models",
+          "swift": "6"
+        },
+        "Env": {
+          "source": "../IceCubesApp/Packages/Env/Sources/Env",
+          "files": [
+            "StatusAction.swift",
+            "PreferredShareButtonBehavior.swift"
+          ],
+          "entry": "apps/icecubes-settings/Env",
+          "swift": "6"
+        },
+        "StatusKit": {
+          "source": "../IceCubesApp/Packages/StatusKit/Sources/StatusKit",
+          "files": [
+            "Ext/Visibility.swift"
+          ],
+          "swift": "6",
+          "isolation": "MainActor"
+        },
+        "Timeline": {
+          "source": "../IceCubesApp/Packages/Timeline/Sources/Timeline",
+          "files": [
+            "*TimelineContentFilter.swift"
+          ],
+          "swift": "6",
+          "isolation": "MainActor"
+        }
+      },
+      "strings": "../IceCubesApp/IceCubesApp/Resources/Localization/Localizable.xcstrings",
+      "swift": "6",
+      "isolation": "MainActor",
+      "credit": "Thomas Ricouard (AGPL-3.0)",
+      "link": "https://github.com/WennYanto/swiftui-web-previews/tree/main/apps/icecubes-settings"
     }
   ]
 }

@@ -20,24 +20,15 @@ enum Host {
   static func schedule() { host_schedule() }
   static func log(_ message: String) { withBytes(message) { host_log($0, $1) } }
 
-  static func load(_ key: String) -> String? {
+  /// The app's translation of a key.
+  static func translation(of key: String) -> String? {
     var capacity = 1024
     while true {
       var buffer = [UInt8](repeating: 0, count: capacity)
-      let length = Int(withBytes(key) { host_load($0, $1, &buffer, Int32(capacity)) })
+      let length = Int(withBytes(key) { host_translate($0, $1, &buffer, Int32(capacity)) })
       if length < 0 { return nil }
       if length <= capacity { return String(decoding: buffer[..<length], as: UTF8.self) }
       capacity = length
-    }
-  }
-
-  static func save(_ value: String?, for key: String) {
-    withBytes(key) { key, length in
-      if let value {
-        withBytes(value) { host_save(key, length, $0, $1) }
-      } else {
-        host_save(key, length, nil, -1)
-      }
     }
   }
 

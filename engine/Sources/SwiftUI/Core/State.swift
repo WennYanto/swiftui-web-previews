@@ -95,13 +95,17 @@ public struct EnvironmentValues {
   public var multilineTextAlignment = TextAlignment.leading
   var fontWeight: Font.Weight?
   var foreground: Color?
+  /// Set by `.tint(_:)`. Without it, each control has a color of its own.
+  var tint: Color?
+  var form = FormStyle()
 }
 
 public enum ColorScheme: Sendable, CaseIterable { case light, dark }
 
 public struct DismissAction {
-  /// Nothing can be dismissed yet: there are no sheets or pushed pages.
-  public func callAsFunction() {}
+  /// Goes back one page. On the first page there is nothing to dismiss.
+  var action: @MainActor () -> Void = {}
+  @MainActor public func callAsFunction() { action() }
 }
 
 @propertyWrapper
@@ -134,48 +138,41 @@ extension View {
 
 // MARK: - AppStorage
 
-/// A value that the browser keeps after the page closes.
+/// Kept in memory only: a preview starts afresh each time it runs.
+nonisolated(unsafe) private var stored: [String: Any] = [:]     // safe: the browser gives Swift one thread
+
 @propertyWrapper
 public struct AppStorage<Value>: DynamicProperty {
   private let key: String
   private let initial: Value
-  private let read: (String) -> Value?
-  private let write: (Value) -> String?
 
-  private init(key: String, _ initial: Value, read: @escaping (String) -> Value?, write: @escaping (Value) -> String?) {
-    (self.key, self.initial, self.read, self.write) = (key, initial, read, write)
-  }
+  public init(wrappedValue: Value, _ key: String) { (self.key, self.initial) = (key, wrappedValue) }
+  public init(_ key: String) where Value: ExpressibleByNilLiteral { self.init(wrappedValue: nil, key) }
 
   public var wrappedValue: Value {
-    get { Host.load(key).flatMap(read) ?? initial }
+    get { stored[key] as? Value ?? initial }
     nonmutating set {
-      Host.save(write(newValue), for: key)
+      stored[key] = newValue
       setNeedsUpdate()
     }
   }
   public var projectedValue: Binding<Value> {
     Binding(get: { wrappedValue }, set: { wrappedValue = $0 })
   }
+}
 
-  public init(wrappedValue: Value, _ key: String) where Value == Bool {
-    self.init(key: key, wrappedValue, read: { Bool($0) }, write: { "\($0)" })
-  }
-  public init(wrappedValue: Value, _ key: String) where Value == Int {
-    self.init(key: key, wrappedValue, read: { Int($0) }, write: { "\($0)" })
-  }
-  public init(wrappedValue: Value, _ key: String) where Value == Double {
-    self.init(key: key, wrappedValue, read: { Double($0) }, write: { "\($0)" })
-  }
-  public init(wrappedValue: Value, _ key: String) where Value == String {
-    self.init(key: key, wrappedValue, read: { $0 }, write: { $0 })
-  }
-  public init(wrappedValue: Value, _ key: String) where Value: RawRepresentable, Value.RawValue == String {
-    self.init(key: key, wrappedValue, read: { Value(rawValue: $0) }, write: { $0.rawValue })
-  }
-  public init(wrappedValue: Value, _ key: String) where Value: RawRepresentable, Value.RawValue == Int {
-    self.init(key: key, wrappedValue, read: { Int($0).flatMap(Value.init) }, write: { "\($0.rawValue)" })
-  }
-  public init(_ key: String) where Value == Data? {
-    self.init(key: key, nil, read: { Data(base64Encoded: $0) }, write: { $0?.base64EncodedString() })
+// MARK: - Bindable
+
+/// Makes bindings to the properties of an observable object.
+@propertyWrapper @dynamicMemberLookup
+public struct Bindable<Value: AnyObject & Observable>: DynamicProperty {
+  public var wrappedValue: Value
+  public init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
+  public init(_ value: Value) { wrappedValue = value }
+
+  public var projectedValue: Bindable { self }
+  public subscript<Part>(dynamicMember path: ReferenceWritableKeyPath<Value, Part>) -> Binding<Part> {
+    let object = wrappedValue
+    return Binding(get: { object[keyPath: path] }, set: { object[keyPath: path] = $0 })
   }
 }

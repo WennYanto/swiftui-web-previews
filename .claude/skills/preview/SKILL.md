@@ -18,6 +18,8 @@ The user wants this built by ourselves: don't add other projects' code or packag
    `source` (relative to the project). Optional: `files` and `exclude` (patterns relative to `source`), `entry` (a folder
    in `apps/` with the `@main` file, when showing one screen), `strings` (the `.xcstrings` file), `swift` ("5" or "6"),
    `isolation` ("MainActor", when the original target has that setting), `credit`, `link`.
+   `modules` lists the app's other modules, each before those that import it, with the same settings; `{}` is an empty one.
+   Preferences and server data can be simple in-memory stand-ins in `apps/<id>/`: this is only a preview.
 3. `./preview.py build <id>` writes `dist/<id>.swiftweb`.
 4. Run it in the player (`./preview.py serve`), upload the file, use it, and compare it with the same code in the iOS
    simulator. Report the differences.

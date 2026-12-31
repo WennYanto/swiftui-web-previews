@@ -20,6 +20,8 @@ public struct Font: Hashable, Sendable {
   var size: Double
   var weight = Weight.regular
   var design = Design.default
+  /// From one line to the next. Without it, lines are as close as the font allows.
+  var leading: Double?
 
   public static func system(size: CGFloat, weight: Weight? = nil, design: Design? = nil) -> Font {
     Font(size: size, weight: weight ?? .regular, design: design ?? .default)
@@ -31,21 +33,23 @@ public struct Font: Hashable, Sendable {
   }
   public func bold() -> Font { weight(.bold) }
 
-  // The sizes for the standard text size, from Apple's Human Interface Guidelines.
-  public static let largeTitle = Font(size: 34)
-  public static let title = Font(size: 28)
-  public static let title2 = Font(size: 22)
-  public static let title3 = Font(size: 20)
-  public static let headline = Font(size: 17, weight: .semibold)
-  public static let body = Font(size: 17)
-  public static let callout = Font(size: 16)
-  public static let subheadline = Font(size: 15)
-  public static let footnote = Font(size: 13)
-  public static let caption = Font(size: 12)
-  public static let caption2 = Font(size: 11)
+  // Sizes and leading for the standard text size, from Apple's Human Interface Guidelines.
+  public static let largeTitle = Font(size: 34, leading: 41)
+  public static let title = Font(size: 28, leading: 34)
+  public static let title2 = Font(size: 22, leading: 28)
+  public static let title3 = Font(size: 20, leading: 25)
+  public static let headline = Font(size: 17, weight: .semibold, leading: 22)
+  public static let body = Font(size: 17, leading: 22)
+  public static let callout = Font(size: 16, leading: 21)
+  public static let subheadline = Font(size: 15, leading: 20)
+  public static let footnote = Font(size: 13, leading: 18)
+  public static let caption = Font(size: 12, leading: 16)
+  public static let caption2 = Font(size: 11, leading: 13)
 
   /// iOS rounds the height of a line up to a whole pixel, and an iPhone has three per point.
   var lineHeight: Double { (size * Self.lineShare * 3).rounded(.up) / 3 }
+
+  func height(lines: Int) -> Double { lineHeight + Double(lines - 1) * (leading ?? lineHeight) }
 
   var css: String {
     let family = switch design {
@@ -54,7 +58,7 @@ public struct Font: Hashable, Sendable {
     case .rounded: "ui-rounded,-apple-system,system-ui,sans-serif"
     case .serif: "ui-serif,serif"
     }
-    return "font:\(weight.css) \(size)px/\(lineHeight)px \(family)"
+    return "font:\(weight.css) \(size)px/\(leading ?? lineHeight)px \(family)"
   }
 }
 
@@ -66,7 +70,7 @@ public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation, S
   public init(_ value: String) { key = value }
   public init(stringLiteral value: String) { key = value }
 
-  var text: String { Host.load("strings/" + key) ?? key }
+  var text: String { Host.translation(of: key) ?? key }
 }
 
 public struct Text: View, Primitive, Equatable, Sendable {
@@ -116,6 +120,8 @@ final class TextNode: Node {
     super.init(id)
   }
 
+  override var spokenText: String { text }
+
   override func measure(_ proposal: Proposal) -> CGSize {
     let maxWidth = limit == 1 ? .infinity : proposal.width ?? .infinity
     let key = "\(font.css)|\(maxWidth)|\(text)"
@@ -123,7 +129,7 @@ final class TextNode: Node {
     Self.known[key] = result
     // Rounded up to a pixel, like the height of a line.
     let width = min((result.width * 3).rounded(.up) / 3, proposal.width.map { max($0, 0) } ?? .infinity)
-    return CGSize(width: width, height: Double(min(result.lines, limit ?? .max)) * font.lineHeight)
+    return CGSize(width: width, height: font.height(lines: min(result.lines, limit ?? .max)))
   }
 
   override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {

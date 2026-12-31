@@ -215,6 +215,10 @@ extension View {
   public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some View {
     inheriting { $0.environment.foreground = style._color(in: $0.environment) }
   }
+  public func tint(_ color: Color?) -> some View { inheriting { $0.environment.tint = color } }
+  public func disabled(_ isDisabled: Bool) -> some View {
+    inheriting { if isDisabled { $0.environment.isEnabled = false } }
+  }
   public func lineLimit(_ limit: Int?) -> some View { inheriting { $0.environment.lineLimit = limit } }
   public func multilineTextAlignment(_ alignment: TextAlignment) -> some View {
     inheriting { $0.environment.multilineTextAlignment = alignment }
@@ -237,21 +241,8 @@ extension View {
     onChange(of: value, initial: initial) { _, _ in action() }
   }
   public func onTapGesture(perform action: @escaping @MainActor () -> Void) -> some View {
-    wrapped { EffectNode($1.path, $0, action: action) }
+    wrapped { EffectNode($1.path, $0, action: $1.environment.isEnabled ? action : nil) }
   }
-}
-
-public struct Button<Label: View>: View {
-  private let action: @MainActor () -> Void
-  private let label: Label
-
-  public init(action: @escaping @MainActor () -> Void, @ViewBuilder label: () -> Label) {
-    (self.action, self.label) = (action, label())
-  }
-  public init(_ title: LocalizedStringKey, action: @escaping @MainActor () -> Void) where Label == Text {
-    (self.action, self.label) = (action, Text(title))
-  }
-  public var body: some View { label.foregroundColor(.accentColor).onTapGesture(perform: action) }
 }
 
 // MARK: - Accessibility

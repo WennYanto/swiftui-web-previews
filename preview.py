@@ -32,7 +32,14 @@ LIBRARY = SITE / "apps/index.json"
 def load_apps() -> dict:
     entries = json.loads((ROOT / "previews.json").read_text())["apps"]
     paths = ("source", "entry", "strings")
-    return {e["id"]: stage.App(**{k: (ROOT / v).resolve() if k in paths else v for k, v in e.items()}) for e in entries}
+
+    def resolved(settings):
+        return {key: (ROOT / value).resolve() if key in paths else value for key, value in settings.items()}
+
+    apps = [stage.App(**resolved(entry)) for entry in entries]
+    for app in apps:
+        app.modules = {name: stage.Module(**resolved(settings)) for name, settings in app.modules.items()}
+    return {app.id: app for app in apps}
 
 
 def load_library() -> list:

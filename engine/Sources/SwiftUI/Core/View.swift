@@ -27,12 +27,20 @@ public struct Context {
   /// Where the view is in the tree. It stays the same from one update to the next, so state is kept by it.
   var path: String
   var environment = EnvironmentValues()
-  /// The navigation bar that shows this view's title.
+  /// The navigation bar that shows this view's title, and the pages it can open.
   var bar: NavigationBar?
+  var navigator: Navigator?
 
   func child(_ name: String) -> Context {
     var copy = self
     copy.path += "/" + name
+    return copy
+  }
+
+  /// For views inside a stack: they are part of a form row, not a row themselves.
+  func inside(_ name: String) -> Context {
+    var copy = child(name)
+    copy.environment.form.isRow = false
     return copy
   }
 }

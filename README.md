@@ -37,7 +37,7 @@ git push origin main && git subtree push --prefix site origin gh-pages
 | Path | What it does |
 |---|---|
 | `engine/` | Our SwiftUI for the browser (below) |
-| `apps/<id>/` | The `@main` file for an app of which we show one screen |
+| `apps/<id>/` | Our own files for an app of which we show only a part: its `@main` file and stand-ins |
 | `preview.py`, `previews.json` | The commands, and the apps they know |
 | `tools/stage.py` | Copies an app's source into a Swift package; never changes the original |
 | `tools/swift_build.py`, `tools/bundle.py` | Compile the package, and pack it into a `.swiftweb` file |
@@ -57,22 +57,25 @@ An app's code is compiled unchanged against a module called `SwiftUI`, which is 
 `Core/Runtime.swift` drives this and calls `onAppear` and `onChange`. The browser itself measures and draws text, scrolls,
 and applies shadows and corners. The functions that cross between Swift and the page are in `Sources/CHost/include/CHost.h`.
 
-**Supported so far:** `Text`, `Image(systemName:)`, `Button`, shapes, `Color`, stacks, `Spacer`, `ForEach`, `Group`,
-`ScrollView`, `NavigationStack` with an inline title; the common size, layer, style and event modifiers; `@State`, `@Binding`,
-`@Observable`, `@Environment` and `@AppStorage`. Anything else is a compile error that names what is missing.
+**Supported so far:** `Text`, `Label`, `Image(systemName:)`, `Button`, `Toggle`, `Picker` as a menu, shapes, `Color`, stacks,
+`Spacer`, `ForEach`, `Group`, `ScrollView`, `Form` with `Section`, `NavigationStack` with `NavigationLink(destination:)` and
+inline titles; the common size, layer, style and event modifiers; `@State`, `@Binding`, `@Bindable`, `@Observable`,
+`@Environment` and `@AppStorage`, which is kept in memory only. Anything else is a compile error that names what is missing.
 
-**Not yet:** text fields, toggles, lists, sheets, pushing pages, animation, gestures other than taps, images and fonts
-from the app, `Foundation` (only `FoundationEssentials`), Combine (the module is empty), networking.
+**Not yet:** text fields, sliders, `List`, sheets, large titles, `NavigationPath`, `withAnimation`, gestures other than taps,
+images and fonts from the app, `Task`, networking, Combine (the module is empty). `import Foundation` gives
+`FoundationEssentials`.
 
 **Differences from iOS:** symbols are our own drawings, because Apple's may not be used on other platforms, and there are only
-a few. San Francisco appears only on Apple devices.
+a few. San Francisco appears only on Apple devices. Menus look alike but were not measured, and iOS 26's glass is only hinted at.
 
 ## Tests
 
 ```sh
-python3 -m unittest discover tests    # the tools, and the layouts (needs a Mac with Xcode, and Node)
+python3 -m unittest discover tests    # tools, layouts and controls (needs a Mac with Xcode, and Node)
 node --test "tests/*.test.mjs"        # opening uploads
 ```
 
 `tests/test_layout.py` builds the views in `tests/layout/shared` twice, with Apple's SwiftUI and with ours, and compares the
 frame of every view. Add a case there for each layout rule the engine gains.
+`tests/test_controls.py` taps through a small app and checks what the screen shows.

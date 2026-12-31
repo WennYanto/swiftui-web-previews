@@ -49,6 +49,14 @@ public struct Color: Hashable, Sendable {
     return "rgba(\(part(color.red)),\(part(color.green)),\(part(color.blue)),\(color.opacity))"
   }
 
+  static let tertiary = Color(0x3C3C43, 0xEBEBF5, opacity: 0.3)
+  static let separator = Color(0x3C3C43, 0x545458, opacity: 0.12)
+  static let background = Color(0xFFFFFF, 0x000000)
+  static let groupedBackground = Color(0xF2F2F7, 0x000000)
+  static let groupedRow = Color(0xFFFFFF, 0x1C1C1E)
+  static let control = Color(0xFFFFFF, 0x48484C, opacity: 0.6)
+  static let menu = Color(0xF9F9FB, 0x252527)
+
   public static let clear = Color(white: 0, opacity: 0)
   public static let black = Color(white: 0)
   public static let white = Color(white: 1)

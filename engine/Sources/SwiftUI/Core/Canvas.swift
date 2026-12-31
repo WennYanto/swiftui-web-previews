@@ -2,7 +2,7 @@
 ///
 /// The page receives one record per box, with these fields: id, index of the parent box (-1 for none),
 /// kind, x, y, width, height, CSS, content, number of the tap action (-1 for none), attributes.
-/// Fields end with U+001F and records with U+001E.
+/// Fields end with U+001F, records with U+001E, and attributes with U+001D.
 @MainActor
 final class Canvas {
   enum Kind: String {
@@ -13,6 +13,9 @@ final class Canvas {
   let screen: CGRect
   var safeArea: CGRect
   let isDark: Bool
+
+  /// Drawn last, over everything else: the open menu.
+  var overlay: (() -> Void)?
 
   private(set) var actions: [@MainActor () -> Void] = []
   private var records = ""

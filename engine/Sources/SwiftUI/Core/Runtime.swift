@@ -102,6 +102,7 @@ final class Runtime {
     let canvas = Canvas(screen: screen, safeArea: safeArea, isDark: isDark)
     let offer = Proposal(safeArea.size)
     node.place(at: Alignment.center.place(node.size(offer), in: safeArea), offer, on: canvas)
+    canvas.overlay?()
     actions = canvas.actions
     canvas.commit()
   }
@@ -114,6 +115,11 @@ final class Runtime {
     let box = StateBox(initial())
     state[key] = box
     return box
+  }
+
+  /// The picker whose menu is open, by its path.
+  var openMenu: String? {
+    didSet { setNeedsUpdate() }
   }
 
   func watchVisibility(_ id: String, appear: @escaping () -> Void, disappear: @escaping () -> Void) {

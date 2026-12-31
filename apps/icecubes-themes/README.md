@@ -10,6 +10,6 @@ The app in the site's library is built from:
   unmodified: `Theme.swift`, `ColorSet.swift`, `Resources/Colors.swift` and `Views/ThemePreviewView.swift` from
   `Packages/DesignSystem/Sources/DesignSystem`, and English texts from `Localizable.xcstrings`;
 - `Main.swift` in this folder, which opens the screen by itself (also under the AGPL 3.0);
-- `engine/` of this repository, at commit [`cbaa14f`](https://github.com/WennYanto/swiftui-web-previews/tree/cbaa14f).
+- `engine/` of this repository, at the commit that last changed `site/apps/icecubes-themes.swiftweb`.
 
 To build it, put IceCubesApp beside this repository, then run `./setup.sh` and `./preview.py build icecubes-themes`.

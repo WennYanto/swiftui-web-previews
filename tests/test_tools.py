@@ -42,8 +42,8 @@ class StageTests(unittest.TestCase):
         self.assertEqual((self.source / "Views/Extra.swift").read_text(), original)
 
     def test_names_imports_that_cannot_work(self):
-        self.write(self.source / "Store.swift", "import FirebaseFirestore\nimport Foundation\n")
-        with self.assertRaisesRegex(stage.StageError, "FirebaseFirestore, Foundation"):
+        self.write(self.source / "Store.swift", "import FirebaseFirestore\nimport UIKit\n")
+        with self.assertRaisesRegex(stage.StageError, "FirebaseFirestore, UIKit"):
             self.stage()
         self.stage(exclude=["Store.swift"])
 
@@ -55,6 +55,17 @@ class StageTests(unittest.TestCase):
         self.assertEqual(self.staged(), ["Entry/Main.swift", "Views/Screen.swift"])
         with self.assertRaisesRegex(stage.StageError, "Views/Gone.swift"):
             self.stage(files=["Views/Screen.swift", "Views/Gone.swift"], entry=self.root / "entry")
+
+    def test_builds_the_other_modules_an_app_imports(self):
+        self.write(self.root / "models/Post.swift", "import Foundation\n")
+        self.write(self.source / "Store.swift", "import Models\nimport Tracking\n")
+        self.stage(modules={"Tracking": stage.Module(), "Models": stage.Module(source=self.root / "models", isolation="MainActor")})
+        sources = self.package / "Sources"
+        self.assertEqual((sources / "Models/Post.swift").read_text(), "import FoundationEssentials\n")
+        self.assertTrue((sources / "Tracking/Empty.swift").exists())
+        manifest = (self.package / "Package.swift").read_text()
+        self.assertIn('"Tracking", "Models"]', manifest)
+        self.assertEqual(manifest.count(".defaultIsolation(MainActor.self)"), 1)
 
     def test_needs_exactly_one_entry_point(self):
         self.write(self.source / "Widget.swift", MAIN)

@@ -96,6 +96,7 @@ function show(screen) {
       box?.element.remove();
       box = { element: create(kind), kind, record: "" };
     }
+    const isNew = !box.record;
     // The parent's index and the action's number can change while the box looks the same.
     if (box.record !== record) update(box.element, kind, fields);
     box.record = record;
@@ -106,9 +107,32 @@ function show(screen) {
     const position = positions.get(parent) ?? 0;
     if (parent.children[position] !== box.element) parent.insertBefore(box.element, parent.children[position] ?? null);
     positions.set(parent, position + 1);
+    if (isNew && box.element.dataset.page > 0 && !isCalm.matches) box.element.animate({ transform: ["translateX(100%)", "none"] }, MOVE);
   }
-  for (const [id, box] of shown) if (next.get(id) !== box) box.element.remove();
+  const gone = new Set([...shown].filter(([id, box]) => next.get(id) !== box).map(([, box]) => box.element));
+  // Boxes inside a box that goes leave with it, so a page can slide out whole.
+  for (const element of gone) if (!gone.has(element.parentElement)) leave(element);
   shown = next;
+  for (const { element } of next.values()) if (element.dataset.anchor) placeBeside(element, next.get(element.dataset.anchor)?.element);
+}
+
+const MOVE = { duration: 350, easing: "cubic-bezier(.2,.8,.2,1)" };
+const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
+
+function leave(element) {
+  if (!element.hasAttribute("data-page") || isCalm.matches) return element.remove();
+  element.style.pointerEvents = "none";
+  element.animate({ transform: ["none", "translateX(100%)"] }, MOVE).finished.finally(() => element.remove());
+}
+
+/** Moves a menu to the lower right of its button, within the screen. Swift doesn't know how far lists are scrolled. */
+function placeBeside(menu, anchor) {
+  if (!anchor) return;
+  const screen = container.getBoundingClientRect(), button = anchor.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = menu, margin = 8;
+  const clamp = (value, most) => Math.max(margin, Math.min(value, most - margin));
+  menu.style.left = `${clamp(button.right - screen.left - width, screen.width - width)}px`;
+  menu.style.top = `${clamp(button.top - screen.top, screen.height - height)}px`;
 }
 
 function create(kind) {
@@ -139,21 +163,23 @@ function update(element, kind, [, , , x, y, width, height, css, content, action,
     element.style.cssText = `${place};${css}`;
   }
 
-  for (const name of ["role", "tabindex", "aria-hidden", "aria-label"]) if (kind !== "path") element.removeAttribute(name);
-  if (attributes) {
-    const split = attributes.indexOf("=");
-    element.setAttribute(attributes.slice(0, split), attributes.slice(split + 1));
+  if (kind !== "path") for (const { name } of [...element.attributes]) if (name !== "style") element.removeAttribute(name);
+  for (const attribute of attributes.split("\x1d").filter(Boolean)) {
+    const split = attribute.indexOf("=");
+    element.setAttribute(attribute.slice(0, split), attribute.slice(split + 1));
   }
   element.dataset.action = action;
   if (action !== "-1") {
-    element.setAttribute("role", "button");
+    if (!element.hasAttribute("role")) element.setAttribute("role", "button");
     element.tabIndex = 0;
     element.style.cursor = "pointer";
   }
 }
 
 function tap(event) {
-  const target = event.target.closest('[data-action]:not([data-action="-1"])');
+  const dismiss = event.key === "Escape" && container.querySelector("[data-dismiss]");
+  if (dismiss) return app.swiftweb_tap(Number(dismiss.dataset.action));
+  const target = event.target.closest?.('[data-action]:not([data-action="-1"])');
   if (!target) return;
   if (event.type === "keydown") {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -175,24 +201,15 @@ const host = {
     isScheduled = true;
     requestAnimationFrame(() => { isScheduled = false; app.swiftweb_render(); });
   },
-  load(key, length, buffer, capacity) {
-    const name = read(key, length);
-    const value = name.startsWith("strings/") ? strings[name.slice(8)] : localStorage.getItem(storageKey(name));
-    if (value == null) return -1;
+  translate(key, length, buffer, capacity) {
+    const value = strings[read(key, length)];
+    if (value === undefined) return -1;
     const bytes = encoder.encode(value);
     if (bytes.length <= capacity) new Uint8Array(app.memory.buffer, buffer, bytes.length).set(bytes);
     return bytes.length;
   },
-  save(key, length, value, valueLength) {
-    const name = storageKey(read(key, length));
-    if (valueLength < 0) localStorage.removeItem(name);
-    else localStorage.setItem(name, read(value, valueLength));
-  },
   log(text, length) { console.info(read(text, length)); },
 };
-
-/** Apps share the page's storage, so each keeps its values under its own address. */
-const storageKey = (name) => `${location.pathname}:${name}`;
 
 // MARK: - Starting
 
@@ -203,6 +220,9 @@ export async function init({ module: response }) {
   strings = await fetch("strings.json").then((file) => (file.ok ? file.json() : {}));
 
   document.body.append(ruler);
+  const style = document.createElement("style");
+  style.textContent = "[data-row]:active { filter: brightness(.88); } #app :focus:not(:focus-visible) { outline: none; }";
+  document.head.append(style);
   container.addEventListener("click", tap);
   container.addEventListener("keydown", tap);
 

@@ -19,6 +19,17 @@ extension CGSize {
   }
 }
 
+struct Traits {
+  /// The value set by `.tag(_:)`.
+  var tag: AnyHashable?
+  /// What a tap anywhere on the form row does, and whether that opens a page.
+  var rowAction: (@MainActor () -> Void)?
+  var opensPage = false
+  /// Where the line under a form row starts: at the text of a label, not at its icon.
+  var separatorInset = 0.0
+  var rowBackground: Node?
+}
+
 /// One box of the layout. Views become nodes, and nodes draw themselves on a `Canvas`.
 ///
 /// Layout works as in SwiftUI: a parent proposes a size, the child answers with the size it takes,
@@ -29,6 +40,8 @@ public class Node {
   var priority = 0.0
   /// True for a spacer, also inside a frame or another modifier.
   var isSpacer = false
+  /// What a form or a picker needs to know about a view inside it.
+  var traits = Traits()
   private var sizes: [Proposal: CGSize] = [:]
 
   init(_ id: String) { self.id = id }
@@ -40,6 +53,9 @@ public class Node {
     sizes[proposal] = size
     return size
   }
+
+  /// The text inside, for screen readers.
+  var spokenText: String { "" }
 
   func measure(_ proposal: Proposal) -> CGSize { .zero }
   func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {}
@@ -54,8 +70,10 @@ class WrapperNode: Node {
     super.init(id)
     priority = child.priority
     isSpacer = child.isSpacer
+    traits = child.traits
   }
 
+  override var spokenText: String { child.spokenText }
   override func measure(_ proposal: Proposal) -> CGSize { child.size(proposal) }
   override func place(at origin: CGPoint, _ proposal: Proposal, on canvas: Canvas) {
     child.place(at: origin, proposal, on: canvas)
@@ -86,7 +104,10 @@ final class StackNode: Node {
     self.children = children
     super.init(id)
     for case let spacer as SpacerNode in children { spacer.axis = axis }
+    if axis == .horizontal { traits.separatorInset = children.first?.traits.separatorInset ?? 0 }
   }
+
+  override var spokenText: String { children.map(\.spokenText).filter { !$0.isEmpty }.joined(separator: " ") }
 
   /// What each child is offered along the stack.
   ///

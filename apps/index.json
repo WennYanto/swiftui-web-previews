@@ -3,11 +3,11 @@
     {
       "id": "bus-driver",
       "name": "Bus Driver",
-      "version": "5316dd773071c9b3",
+      "version": "bf85c1b516c52112",
       "credit": "WennYanto",
       "link": "https://github.com/WennYanto/ios-bus-simulator-game",
       "file": "bus-driver.swiftweb",
-      "bytes": 1755447
+      "bytes": 1755969
     },
     {
       "id": "icecubes-settings",

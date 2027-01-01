@@ -54,7 +54,7 @@ class App(Module):
     modules: dict = field(default_factory=dict)   # the app's other modules, each before those that import it
     strings: Path = None                          # the app's .xcstrings file
     orientation: str = "portrait"                 # how the phone is held: "portrait" or "landscape"
-    keys: dict = field(default_factory=dict)      # what keys on a keyboard do; see engine/web/keys.js
+    keys: dict = field(default_factory=dict)      # what keys on a keyboard do; see engine/web/keys.ts
     credit: str = ""
     link: str = ""
 

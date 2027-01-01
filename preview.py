@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import bundle  # noqa: E402
 import stage  # noqa: E402
 import swift_build  # noqa: E402
+import web_build  # noqa: E402
 
 WORK, DIST = ROOT / ".work", ROOT / "dist"
 SITE = ROOT / "site"
@@ -54,11 +55,11 @@ def save_library(entries: list):
 def build(app):
     package = WORK / app.id
     imports = stage.stage(app, package)
+    files = web_build.build(stage.ENGINE / "web", WORK / "web")
     print(f"{app.name}: imports {', '.join(sorted(imports))}", flush=True)
     started = time.monotonic()
     wasm = package / "out" / f"{app.module}.wasm"
     swift_build.build(package, app.module, wasm)
-    files = {path.name: path for path in (stage.ENGINE / "web").glob("*.js")}
     files |= {wasm.name: wasm, "strings.json": package / "strings.json"}
     target = DIST / f"{app.id}.swiftweb"
     info = bundle.write(files, target, {
@@ -125,7 +126,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (stage.StageError, swift_build.CompileError, ValueError) as error:
+    except (stage.StageError, swift_build.CompileError, web_build.WebError, ValueError) as error:
         sys.exit(f"error: {error}")
     except KeyboardInterrupt:
         pass

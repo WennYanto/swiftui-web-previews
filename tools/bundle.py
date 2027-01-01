@@ -1,7 +1,7 @@
 """Packs a built app into a `.swiftweb` file: a zip the player can load.
 
     bundle.json          what the player needs to know (see `write`)
-    index.js, wasi.js    the engine's side of the page, from engine/web
+    index.js, wasi.js    the engine's side of the page, compiled from engine/web
     <Module>.wasm        the compiled app
     strings.json         its texts
 """

@@ -1,6 +1,6 @@
 // Runs a compiled app without a page, for the tests. Every character is 10 points wide and nothing wraps.
 import { readFileSync } from "node:fs";
-import { operatingSystem, supplyMissing } from "../engine/web/wasi.js";
+import { operatingSystem, supplyMissing } from "../engine/web/wasi.ts";
 
 export function start(file) {
   const module = new WebAssembly.Module(readFileSync(file));

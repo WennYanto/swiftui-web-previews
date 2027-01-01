@@ -12,4 +12,6 @@ command -v swiftly >/dev/null || brew install swiftly
 swiftly install "$VERSION" --assume-yes
 swift sdk list | grep -qx "$SDK" ||
   swift sdk install "https://download.swift.org/swift-$VERSION-release/wasm-sdk/swift-$VERSION-RELEASE/$SDK.artifactbundle.tar.gz" --checksum "$CHECKSUM"
+python3 -c 'import sys; sys.path.insert(0, "tools"); import web_build; web_build.check_node()' 2>/dev/null ||
+  echo "Needed: Node 22.18 or newer, to compile engine/web: brew install node"
 command -v wasm-opt >/dev/null || echo "Optional: 'brew install binaryen' makes downloads about a quarter smaller."

@@ -1,5 +1,14 @@
 // Draws 3D scenes with WebGL. Sources/RealityKit/Scene.swift describes the numbers that Swift sends.
 
+type Numbers = Float32Array | number[];
+/** Red, green and blue, for a surface that looks up, sideways or down. */
+type SkyLight = Record<"above" | "around" | "below", number[]>;
+type Places = Record<string, WebGLUniformLocation | null>;
+interface Mesh { shape: WebGLVertexArrayObject; count: number }
+interface Model {
+  mesh: Mesh | undefined; image: number; color: number[]; isLit: number; isRepeating: number; isSkyLit: number; matrix: number[];
+}
+
 const SHADOW_SIZE = 2048;
 const decoder = new TextDecoder();
 
@@ -73,23 +82,23 @@ const SHADOW_FRAGMENT = "#version 300 es\nprecision mediump float;\nvoid main() 
 
 // MARK: - Small matrix math. Matrices are lists of 16 numbers, column by column, as WebGL wants them.
 
-function multiply(a, b) {
+function multiply(a: Numbers, b: Numbers) {
   const result = new Float32Array(16);
   for (let column = 0; column < 4; column++) for (let row = 0; row < 4; row++) {
     for (let i = 0; i < 4; i++) result[column * 4 + row] += a[i * 4 + row] * b[column * 4 + i];
   }
   return result;
 }
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const normalize = (a) => a.map((part) => part / Math.hypot(...a));
+const dot = (a: Numbers, b: Numbers) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Numbers, b: Numbers) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const normalize = (a: number[]) => a.map((part) => part / Math.hypot(...a));
 
 /** From the world to what someone sees who stands at `place` and has these directions. */
-const viewFrom = (x, y, z, place) => [
+const viewFrom = (x: Numbers, y: Numbers, z: Numbers, place: Numbers) => [
   x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, place), -dot(y, place), -dot(z, place), 1,
 ];
 
-function perspective(degrees, aspect, near, far) {
+function perspective(degrees: number, aspect: number, near: number, far: number) {
   const f = 1 / Math.tan((degrees * Math.PI) / 360);
   return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
 }
@@ -97,10 +106,15 @@ function perspective(degrees, aspect, near, far) {
 // MARK: - The renderer
 
 export class Renderer {
-  #gl; #canvas; #program; #shadowProgram; #shadowMap; #shadowBuffer;
-  #meshes = new Map();
-  #images = new Map();
-  #skies = new Map();
+  #gl: WebGL2RenderingContext;
+  #canvas: HTMLCanvasElement;
+  #program: { program: WebGLProgram; places: Places };
+  #shadowProgram: { program: WebGLProgram; places: Places };
+  #shadowMap: WebGLTexture;
+  #shadowBuffer: WebGLFramebuffer;
+  #meshes = new Map<number, Mesh>();
+  #images = new Map<number, WebGLTexture>();
+  #skies = new Map<number, SkyLight>();
 
   constructor() {
     this.#canvas = document.createElement("canvas");
@@ -115,7 +129,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.#shadowMap);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
     for (const [name, value] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
-      [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) {
+      [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) {
       gl.texParameteri(gl.TEXTURE_2D, name, value);
     }
     this.#shadowBuffer = gl.createFramebuffer();
@@ -128,26 +142,26 @@ export class Renderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
-  #compile(vertex, fragment) {
+  #compile(vertex: string, fragment: string) {
     const gl = this.#gl;
     const program = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-      const shader = gl.createShader(type);
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+      const shader = gl.createShader(type)!;
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
       gl.attachShader(program, shader);
     }
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`3D drawing failed to start: ${gl.getProgramInfoLog(program)}`);
-    const places = {};
+    const places: Places = {};
     for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
-      const { name } = gl.getActiveUniform(program, i);
+      const { name } = gl.getActiveUniform(program, i)!;
       places[name] = gl.getUniformLocation(program, name);
     }
     return { program, places };
   }
 
-  addMesh(id, corners, triangles) {
+  addMesh(id: number, corners: Float32Array<ArrayBuffer>, triangles: Uint32Array<ArrayBuffer>) {
     const gl = this.#gl;
     const shape = gl.createVertexArray();
     gl.bindVertexArray(shape);
@@ -163,7 +177,7 @@ export class Renderer {
     this.#meshes.set(id, { shape, count: triangles.length });
   }
 
-  addImage(id, drawing) {
+  addImage(id: number, drawing: string) {
     const gl = this.#gl;
     const picture = paint(drawing);
     const texture = gl.createTexture();
@@ -179,7 +193,7 @@ export class Renderer {
   }
 
   /** Draws one scene and copies it to `target`, a canvas on the page. */
-  draw(target, numbers) {
+  draw(target: HTMLCanvasElement, numbers: Float32Array<ArrayBuffer>) {
     const gl = this.#gl;
     const ratio = Math.min(devicePixelRatio || 1, 2);
     const width = Math.max(1, Math.round(target.clientWidth * ratio)), height = Math.max(1, Math.round(target.clientHeight * ratio));
@@ -190,12 +204,12 @@ export class Renderer {
     }
 
     let at = 0;
-    const take = (count) => numbers.subarray(at, (at += count));
+    const take = (count: number) => numbers.subarray(at, (at += count));
     const [x, y, z, eye] = [take(3), take(3), take(3), take(3)];
     const [degrees, near, far] = take(3);
     const toSun = take(3), sunColor = take(3);
     const [lux, shadowDistance, skyImage, skyStrength] = take(4);
-    const models = [];
+    const models: Model[] = [];
     while (at < numbers.length) {
       const [mesh, image, red, green, blue, alpha, flags] = take(7), m = take(12);
       models.push({
@@ -220,7 +234,7 @@ export class Renderer {
     gl.uniform3fv(places.sunLight, [...sunColor].map((part) => toLinear(part) * lux * SUN));
     const sky = this.#skies.get(skyImage) ?? { above: [0, 0, 0], around: [0, 0, 0], below: [0, 0, 0] };
 
-    const shapes = (list) => {
+    const shapes = (list: Model[]) => {
       for (const model of list) {
         const strength = model.isSkyLit ? skyStrength * SKY : 0;
         gl.uniform3fv(places.skyAbove, sky.above.map((part) => part * strength));
@@ -248,17 +262,17 @@ export class Renderer {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
-    target.getContext("2d", { alpha: false }).drawImage(this.#canvas, 0, this.#canvas.height - height, width, height, 0, 0, width, height);
+    target.getContext("2d", { alpha: false })!.drawImage(this.#canvas, 0, this.#canvas.height - height, width, height, 0, 0, width, height);
   }
 
-  #drawMesh(mesh) {
+  #drawMesh(mesh: Mesh | undefined) {
     if (!mesh) return;
     this.#gl.bindVertexArray(mesh.shape);
     this.#gl.drawElements(this.#gl.TRIANGLES, mesh.count, this.#gl.UNSIGNED_INT, 0);
   }
 
   /** Draws how far everything is from the sun, in a square around what the camera sees nearby. */
-  #drawShadows(models, toSun, eye, back, reach) {
+  #drawShadows(models: Model[], toSun: Numbers, eye: Float32Array, back: Numbers, reach: number) {
     const gl = this.#gl;
     const half = reach * 0.62;
     const center = eye.map((part, index) => part - back[index] * reach * 0.45);
@@ -292,21 +306,21 @@ const SUN = 0.75 / 3200, SKY = 0.74;
 
 // MARK: - Images
 
-const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
 /** Follows the commands in Sources/SwiftUI/Values/Drawing.swift. */
-function paint(drawing) {
+function paint(drawing: string) {
   const picture = document.createElement("canvas");
-  const context = picture.getContext("2d", { willReadFrequently: true });
+  const context = picture.getContext("2d", { willReadFrequently: true })!;
   for (const command of drawing.split("\n").filter(Boolean)) {
     const [name, ...rest] = command.split("\x1f");
     if (name === "size") [picture.width, picture.height] = rest.map(Number);
     if (name === "fill") {
       context.fillStyle = rest[0];
-      context.fillRect(...rest.slice(1).map(Number));
+      context.fillRect(...(rest.slice(1).map(Number) as [number, number, number, number]));
     }
     if (name === "gradient") {
-      const gradient = context.createLinearGradient(...rest.slice(0, 4).map(Number));
+      const gradient = context.createLinearGradient(...(rest.slice(0, 4).map(Number) as [number, number, number, number]));
       for (let i = 4; i < rest.length; i += 2) gradient.addColorStop(Number(rest[i]), rest[i + 1]);
       context.fillStyle = gradient;
       context.fillRect(0, 0, picture.width, picture.height);
@@ -323,17 +337,17 @@ function paint(drawing) {
 }
 
 /** The light that a sky gives to a surface that looks up, sideways or down. */
-function measureSky(picture) {
+function measureSky(picture: HTMLCanvasElement): SkyLight {
   const { width, height } = picture;
-  const { data } = picture.getContext("2d").getImageData(0, 0, width, height);
-  const light = { above: [0, 0, 0], around: [0, 0, 0], below: [0, 0, 0] };
+  const { data } = picture.getContext("2d")!.getImageData(0, 0, width, height);
+  const light: SkyLight = { above: [0, 0, 0], around: [0, 0, 0], below: [0, 0, 0] };
   const rows = 32, turns = 16;
   for (let row = 0; row < rows; row++) for (let turn = 0; turn < turns; turn++) {
     const up = (0.5 - (row + 0.5) / rows) * Math.PI, around = (turn / turns) * 2 * Math.PI;
     const at = (Math.floor(((row + 0.5) / rows) * height) * width + Math.floor((turn / turns) * width)) * 4;
     const direction = [Math.cos(up) * Math.cos(around), Math.sin(up)];
     const share = (Math.cos(up) * (Math.PI / rows) * ((2 * Math.PI) / turns)) / Math.PI;
-    for (const [side, facing] of [["above", direction[1]], ["around", direction[0]], ["below", -direction[1]]]) {
+    for (const [side, facing] of [["above", direction[1]], ["around", direction[0]], ["below", -direction[1]]] as const) {
       if (facing > 0) for (let i = 0; i < 3; i++) light[side][i] += toLinear(data[at + i] / 255) * facing * share;
     }
   }
@@ -341,15 +355,15 @@ function measureSky(picture) {
 }
 
 /** The functions Swift calls. `memory` returns the app's memory, and `find` the element of a scene. */
-export function sceneFunctions(memory, find) {
-  let renderer;
+export function sceneFunctions(memory: () => WebAssembly.Memory, find: (scene: number) => HTMLCanvasElement | null) {
+  let renderer: Renderer | undefined;
   const get = () => (renderer ??= new Renderer());
   return {
-    scene_mesh(id, corners, cornerCount, triangles, count) {
+    scene_mesh(id: number, corners: number, cornerCount: number, triangles: number, count: number) {
       get().addMesh(id, new Float32Array(memory().buffer, corners, cornerCount * 8), new Uint32Array(memory().buffer, triangles, count));
     },
-    scene_image(id, drawing, length) { get().addImage(id, decoder.decode(new Uint8Array(memory().buffer, drawing, length))); },
-    scene_draw(id, numbers, count) {
+    scene_image(id: number, drawing: number, length: number) { get().addImage(id, decoder.decode(new Uint8Array(memory().buffer, drawing, length))); },
+    scene_draw(id: number, numbers: number, count: number) {
       const target = find(id);
       if (target?.clientWidth) get().draw(target, new Float32Array(memory().buffer, numbers, count));
     },

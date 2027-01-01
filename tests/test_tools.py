@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import bundle  # noqa: E402
 import stage  # noqa: E402
+import web_build  # noqa: E402
 
 MAIN = "import SwiftUI\n\n@main struct Demo: App { var body: some Scene { WindowGroup { Text(\"Hi\") } } }\n"
 
@@ -110,6 +111,22 @@ class BundleTests(unittest.TestCase):
             self.assertNotEqual(bundle.write(files, target, details)["version"], info["version"])
             with self.assertRaises(ValueError):
                 bundle.write({"index.js": files["index.js"]}, target, details)
+
+
+class WebTests(unittest.TestCase):
+    def test_compiles_the_page_code(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = web_build.build(stage.ENGINE / "web", Path(folder) / "web")
+            self.assertEqual(sorted(files), ["audio.js", "index.js", "keys.js", "scene.js", "wasi.js"])
+            code = files["index.js"].read_text()
+            self.assertIn('from "./keys.js"', code)
+            self.assertNotIn("SwiftApp", code)
+
+    def test_says_when_the_code_is_wrong(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "index.ts").write_text("const a: = 1;")
+            with self.assertRaisesRegex(web_build.WebError, "doesn't compile"):
+                web_build.build(Path(folder), Path(folder) / "out")
 
 
 if __name__ == "__main__":

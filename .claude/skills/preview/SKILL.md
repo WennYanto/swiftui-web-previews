@@ -19,7 +19,7 @@ The user wants this built by ourselves: don't add other projects' code or packag
    in `apps/` with the `@main` file, when showing one screen), `strings` (the `.xcstrings` file), `swift` ("5" or "6"),
    `isolation` ("MainActor", when the original target has that setting), `approachable` (true, when it has "Approachable
    Concurrency"), `orientation` ("landscape"), `keys` (what a keyboard does, for controls that need two fingers:
-   `engine/web/keys.js`), `edits` (code to replace in our copy; only for `Int` arithmetic that needs 64 bits), `credit`, `link`.
+   `engine/web/keys.ts`), `edits` (code to replace in our copy; only for `Int` arithmetic that needs 64 bits), `credit`, `link`.
    `modules` lists the app's other modules, each before those that import it, with the same settings; `{}` is an empty one.
    Preferences and server data can be simple in-memory stand-ins in `apps/<id>/`: this is only a preview.
 3. `./preview.py build <id>` writes `dist/<id>.swiftweb`.

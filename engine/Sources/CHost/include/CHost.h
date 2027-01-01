@@ -1,4 +1,4 @@
-// The functions that web/index.js provides. Text is UTF-8, passed as a pointer and a length.
+// The functions that web/index.ts provides. Text is UTF-8, passed as a pointer and a length.
 #pragma once
 #include <stdint.h>
 
@@ -20,7 +20,7 @@ HOST("translate") int32_t host_translate(const uint8_t *key, int32_t length, uin
 /// Writes a line to the browser's console.
 HOST("log") void host_log(const uint8_t *text, int32_t length);
 
-// MARK: - 3D scenes (web/scene.js)
+// MARK: - 3D scenes (web/scene.ts)
 
 /// Keeps a mesh: 8 numbers per corner (place, direction, image place), and 3 corner numbers per triangle.
 HOST("scene_mesh") void host_scene_mesh(int32_t id, const float *corners, int32_t corner_count, const uint32_t *triangles, int32_t index_count);
@@ -29,7 +29,7 @@ HOST("scene_image") void host_scene_image(int32_t id, const uint8_t *drawing, in
 /// Draws one scene. Scene.swift describes the numbers.
 HOST("scene_draw") void host_scene_draw(int32_t scene, const float *numbers, int32_t count);
 
-// MARK: - Sound (web/audio.js)
+// MARK: - Sound (web/audio.ts)
 
 /// Starts asking `swiftweb_audio` for samples, this many per second.
 HOST("audio_start") void host_audio_start(double sample_rate);

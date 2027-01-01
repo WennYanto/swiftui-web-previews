@@ -4,11 +4,12 @@ Runs SwiftUI iOS apps in the browser. Apps are compiled on a Mac, and a static p
 
 ```
  iOS project ──▶ preview.py ──▶ icecubes-themes.swiftweb ──▶ the page ──▶ app in a phone frame
- (Swift source)  Swift compiler   WebAssembly + web/*.js      unpacks it in the browser
+ (Swift source)  Swift compiler   WebAssembly + web/*.ts      unpacks it in the browser
                  + engine/
 ```
 
-SwiftUI itself comes from `engine/`, written for this project. The only thing a build needs is the official Swift toolchain.
+SwiftUI itself comes from `engine/`, written for this project. A build needs only the official Swift toolchain, and Node 22.18 or newer.
+Node turns the TypeScript of `engine/web` into JavaScript by removing its types; no packages are installed.
 
 The page can't run an `.ipa` or `.app`: those hold code for Apple's processors and frameworks. It needs the
 `.swiftweb` file that `preview.py` builds from source.
@@ -53,7 +54,7 @@ An app's code is compiled against a module called `SwiftUI`, which is ours. The 
 1. `Core/View.swift` asks views for their `body` until only primitive views are left, and turns those into nodes.
    `Core/State.swift` keeps `@State` and the like, by each view's place in the tree.
 2. `Core/Node.swift` lays the nodes out as SwiftUI does: the parent proposes a size, the child chooses one.
-3. `Core/DrawingBoard.swift` sends the page a flat list of boxes. `web/index.js` changes only the elements that differ.
+3. `Core/DrawingBoard.swift` sends the page a flat list of boxes. `web/index.ts` changes only the elements that differ.
 
 `Core/Tasks.swift` runs Swift's tasks between the page's events. `Core/Runtime.swift` drives this and calls `onAppear` and `onChange`. The browser itself measures and draws text, scrolls,
 and applies shadows and corners. The functions that cross between Swift and the page are in `Sources/CHost/include/CHost.h`.
@@ -64,8 +65,8 @@ Other modules that apps import are ours too. Each has only what the apps here us
 |---|---|
 | `SmallFoundation` | Replaces `import Foundation`: `FoundationEssentials`, geometry and `String(format:)` |
 | `UIKit`, `Metal` | A few types that SwiftUI apps touch |
-| `RealityKit` | Entities, meshes, materials and lights. `web/scene.js` draws them with WebGL 2 |
-| `AVFoundation` | `AVAudioEngine` with source nodes. `web/audio.js` plays the samples |
+| `RealityKit` | Entities, meshes, materials and lights. `web/scene.ts` draws them with WebGL 2 |
+| `AVFoundation` | `AVAudioEngine` with source nodes. `web/audio.ts` plays the samples |
 | `ComposableArchitecture` | Reducers, stores, effects, `@Shared`, dependencies and alerts, with the interface of the library of that name |
 
 `Macros/Macros.swift` has the macros, such as `@Reducer`. They are built with the SwiftSyntax that comes with the toolchain.
@@ -87,6 +88,7 @@ a few. San Francisco appears only on Apple devices, and its rounded design only 
 ```sh
 python3 -m unittest discover tests    # tools, layouts and controls (needs a Mac with Xcode, and Node)
 node --test "tests/*.test.mjs"        # opening uploads
+npx -p typescript tsc                 # the types in engine/web; a build does not check them
 ```
 
 `tests/test_layout.py` builds the views in `tests/layout/shared` twice, with Apple's SwiftUI and with ours, and compares the
